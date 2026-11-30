@@ -76,8 +76,21 @@ description: >-            # một đoạn — agent dùng để quyết định
   làm gì, khi nào dùng, giới hạn
 triggers: [user, model]    # user = học viên gõ /ten; model = agent tự nhận
 allowed-tools: [read, exec, write, webfetch, ask_user_question]
+verify:                    # OPTIONAL — hợp đồng kiểm chứng sau khi chạy
+  - dir: "."               #   check máy: dir tương đối workspace/ ("." = root)
+    glob: "*.xlsx"         #   pattern count-glob (cho phép comma-list)
+    sub: 1                 #   đếm đệ quy ** (optional)
+    fresh_min: 30          #   chỉ tính file sửa trong N phút (optional)
+    min_count: 1
+  - hint: "Mở file kết quả — số dòng khớp việc vừa nhờ"   # checklist người tick
 ---
 ```
+
+Khi học viên gõ `/<skill>` xong, portal fetch `GET /api/skill-verify` →
+chạy các check máy qua `/api/count-glob` → chip xanh/đỏ + panel checklist
+người tick (y hệt luồng workflow; đỏ → tự gửi prompt nhờ não sửa).
+Chỉ khai check máy khi skill có convention ghi kết quả vào `workspace/`;
+skill ghi cạnh file gốc (chỗ không xác định) dùng `hint` — tránh đỏ giả.
 
 Phần thân = hướng dẫn theo phong cách "checklist + bẫy đã gặp":
 

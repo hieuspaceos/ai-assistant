@@ -8,6 +8,9 @@ allowed-tools:
   - read
   - exec
   - ask_user_question
+verify:
+  - hint: "Mở folder kết quả — ảnh nhẹ hơn và đủ số lượng"
+  - hint: "Folder ảnh gốc vẫn nguyên, không file nào bị sửa"
 ---
 
 Bạn sắp nén/resize ảnh hàng loạt cho một người KHÔNG biết kỹ thuật.

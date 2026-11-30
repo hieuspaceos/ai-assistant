@@ -80,3 +80,23 @@ verify:
   name lạ → 404; name có `../` → 400.
 - UI tay: chạy `/nen-anh` xong → chip verify xanh; xoá output → đỏ →
   prompt sửa tự gửi.
+
+## Đã làm (session này)
+
+- **Decision chốt**: bridge (`chat-bridge.py` `_g_skill_verify`) đọc
+  `.devin/skills/<name>/SKILL.md`; serve tĩnh KHÔNG mở exception cho
+  `.devin`. Convention `dir`: tương đối `workspace/` (`"."` = root) —
+  placeholder `{{output_dir}}` bỏ, vì skill không có form inputs; thay
+  vào đó `fresh_min` (file mới trong N phút) + `sub` (đệ quy) để check
+  bắt đúng output của lượt vừa chạy mà không cần biết folder cụ thể.
+- `GET /api/skill-verify` + mở rộng `/api/count-glob` (`sub`, `fresh`,
+  comma-pattern, dedup) — port đầy đủ `chat-bridge.ps1`.
+- UI: chat.html phát `skillRun` khi `user_msg` = `/<skill>` → app.js
+  `watchSkillVerify` → đợi `done` → check máy + hints qua panel
+  `wf-checklist` nguyên mẫu (pseudo-workflow) → đỏ gọi `sendWfFix`.
+- `verify:` đã khai cho 6 skill vi + bản en pack tương ứng: lam-excel/
+  work-excel + lam-word/work-word có check máy `workspace/ *.xlsx|docx
+  fresh 30 sub`; nen-anh/gom-file/loc-khach/anh-web (+en) hint-only vì
+  output nằm cạnh file gốc (chỗ không xác định → check máy sẽ đỏ giả).
+- test-bridges: 16c–16g PASS (list/404/400 + fresh/sub/comma).
+- Còn: UI tay trên máy thật (chạy /lam-excel → chip xanh).

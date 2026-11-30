@@ -8,6 +8,9 @@ allowed-tools:
   - read
   - exec
   - ask_user_question
+verify:
+  - hint: "Files landed in the right folders by type/date as chosen"
+  - hint: "Nothing lost — files were moved, not deleted"
 ---
 
 Tidy a messy folder for someone who doesn't know tech. Their biggest

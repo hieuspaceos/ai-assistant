@@ -8,6 +8,13 @@ allowed-tools:
   - read
   - exec
   - ask_user_question
+verify:
+  - dir: "."
+    glob: "*.xlsx"
+    sub: 1
+    fresh_min: 30
+    min_count: 1
+  - hint: "Open the result file — row count and content match the request"
 ---
 
 Process `.xlsx` files for someone who doesn't code, using Python

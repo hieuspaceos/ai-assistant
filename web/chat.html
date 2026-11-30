@@ -834,6 +834,10 @@ function handleEvent(ev) {
     // gửi được bridge echo lại → pendingEcho đánh dấu, bỏ bản trùng.
     if (pendingEcho !== null && ev.text === pendingEcho) pendingEcho = null;
     else addUser(ev.text);
+    // trust-harness ph-02: prompt /<skill> → báo portal theo dõi verify
+    const m = /^\/([a-z0-9-]{1,64})(?:\s|$)/.exec(ev.text || '');
+    if (m && window.parent !== window)
+      window.parent.postMessage({t: 'skillRun', name: m[1]}, location.origin);
   }
   else if (ev.t === 'cleared') {
     // "Việc mới" — xoá khung + tin đang xếp, chào lại như buổi đầu

@@ -8,6 +8,9 @@ allowed-tools:
   - read
   - exec
   - ask_user_question
+verify:
+  - hint: "Mở folder khach-theo-tinh — mỗi tỉnh một file, đủ số lượng"
+  - hint: "File khách hàng gốc vẫn nguyên"
 ---
 
 Bạn sắp tách file danh sách khách hàng theo tỉnh cho một người KHÔNG

@@ -8,6 +8,9 @@ allowed-tools:
   - read
   - exec
   - ask_user_question
+verify:
+  - hint: "Result folder has all images, web-safe names, smaller than originals"
+  - hint: "Original Canva exports untouched"
 ---
 
 You're about to process a batch of Canva exports for someone who does

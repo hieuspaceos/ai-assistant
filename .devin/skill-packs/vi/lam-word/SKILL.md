@@ -8,6 +8,13 @@ allowed-tools:
   - read
   - exec
   - ask_user_question
+verify:
+  - dir: "."
+    glob: "*.docx"
+    sub: 1
+    fresh_min: 30
+    min_count: 1
+  - hint: "Mở file kết quả — placeholder đã được điền đúng dữ liệu"
 ---
 
 Tạo/sửa file `.docx` cho người không biết kỹ thuật bằng Python

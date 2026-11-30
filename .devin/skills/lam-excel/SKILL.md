@@ -8,6 +8,13 @@ allowed-tools:
   - read
   - exec
   - ask_user_question
+verify:
+  - dir: "."
+    glob: "*.xlsx"
+    sub: 1
+    fresh_min: 30
+    min_count: 1
+  - hint: "Mở file kết quả — số dòng và nội dung khớp việc vừa nhờ"
 ---
 
 Xử lý file `.xlsx` cho người không biết kỹ thuật bằng Python `openpyxl`.

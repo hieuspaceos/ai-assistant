@@ -8,6 +8,9 @@ allowed-tools:
   - read
   - exec
   - ask_user_question
+verify:
+  - hint: "Folder kết quả có đủ ảnh, tên an toàn cho web, nhẹ hơn bản gốc"
+  - hint: "Ảnh export Canva gốc vẫn nguyên"
 ---
 
 Bạn sắp xử lý một mẻ ảnh export từ Canva cho một người KHÔNG biết kỹ thuật.

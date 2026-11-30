@@ -352,6 +352,40 @@ def main():
               any(r.get("command") == "/clone-trang"
                   for r in mf.get("recipes", [])), str(mf.get("recipes"))[:80])
 
+        # ---- skill-verify (trust-harness ph-02) ----
+        s, b, _ = http("GET", base + "/api/skill-verify?name=lam-excel",
+                       token=TOKEN)
+        ver = b.get("verify") or []
+        check("16c. skill-verify lam-excel → list verify",
+              s == 200 and any(v.get("glob") == "*.xlsx" for v in ver)
+              and any(v.get("hint") for v in ver), f"{s} {ver}")
+        s, b, _ = http("GET", base + "/api/skill-verify?name=khong-co-nay",
+                       token=TOKEN)
+        check("16d. skill-verify name lạ → 404", s == 404, str(s))
+        s, b, _ = http("GET", base + "/api/skill-verify?name=../x",
+                       token=TOKEN)
+        check("16e. skill-verify ../ → 400", s == 400, str(s))
+
+        # count-glob mở rộng: fresh (mtime) + sub (đệ quy) + comma pattern
+        fresh_f = os.path.join(wd, "workspace", "moi.xlsx")
+        open(fresh_f, "w").write("x")
+        sub_d = os.path.join(wd, "workspace", "out")
+        os.makedirs(sub_d, exist_ok=True)
+        open(os.path.join(sub_d, "sau.docx"), "w").write("x")
+        old_f = os.path.join(wd, "workspace", "cu.xlsx")
+        open(old_f, "w").write("x")
+        os.utime(old_f, (time.time() - 86400, time.time() - 86400))
+        s, b, _ = http("GET", base + "/api/count-glob?path=" +
+                       urllib.parse.quote(os.path.join(wd, "workspace")) +
+                       "&pattern=*.xlsx&fresh=60&sub=1", token=TOKEN)
+        check("16f. count-glob fresh+sub chỉ đếm file mới",
+              s == 200 and b.get("count") == 1, f"{s} {b}")
+        s, b, _ = http("GET", base + "/api/count-glob?path=" +
+                       urllib.parse.quote(os.path.join(wd, "workspace")) +
+                       "&pattern=*.xlsx,*.docx&sub=1", token=TOKEN)
+        check("16g. count-glob comma+sub đếm đủ",
+              s == 200 and b.get("count") == 3, f"{s} {b}")
+
         # ---- chat history persist: seed file → respawn → replay ----
         procs[0].terminate(); procs[0].wait(timeout=8); procs.pop(0)
         hist = os.path.join(wd, ".logs", "chat-history.jsonl")

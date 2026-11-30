@@ -8,6 +8,9 @@ allowed-tools:
   - read
   - exec
   - ask_user_question
+verify:
+  - hint: "Open the result folder — images are lighter and count matches"
+  - hint: "Original image folder untouched"
 ---
 
 You're about to batch-compress/resize images for someone who does NOT

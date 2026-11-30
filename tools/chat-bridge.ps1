@@ -2542,15 +2542,72 @@ try {
                 $pat = [string]$ctx.Request.QueryString["pattern"]
                 if (-not $pat) { $pat = "*" }
                 if ($pat.Length -gt 100) { $pat = $pat.Substring(0,100) }
-                if ($pat -match '\.\.|/|\\') { $pat = "*" }
-                $cnt = 0
+                # comma-list = tổng các pattern (dedup bằng hash), sub=1 → đệ quy
+                $pats = @($pat.Split(",") | Where-Object { $_ })
+                if ($pats.Count -eq 0) { $pats = @("*") }
+                if (@($pats | Where-Object { $_ -match '\.\.|/|\\' }).Count) { $pats = @("*") }
+                $sub = [string]$ctx.Request.QueryString["sub"] -eq "1"
+                $fresh = 0
+                [int]::TryParse([string]$ctx.Request.QueryString["fresh"], [ref]$fresh) | Out-Null
+                $cut = if ($fresh -gt 0) { (Get-Date).AddMinutes(-$fresh) } else { $null }
+                $hits = @{}
                 if ($d0 -and -not (Test-SensitivePath $d0) -and
                     (Test-Path $d0 -PathType Container)) {
-                    $cnt = @((Get-ChildItem -Path $d0 -Filter $pat -Force |
-                              Select-Object -First 2001)).Count
+                    foreach ($p in $pats) {
+                        $opt = @{ Path = $d0; Filter = $p; Force = $true; File = $true }
+                        if ($sub) { $opt.Recurse = $true }
+                        foreach ($f in (Get-ChildItem @opt | Select-Object -First 2001)) {
+                            if ($cut -and $f.LastWriteTime -lt $cut) { continue }
+                            $hits[$f.FullName] = 1
+                            if ($hits.Count -gt 2000) { break }
+                        }
+                        if ($hits.Count -gt 2000) { break }
+                    }
                 }
+                $cnt = $hits.Count
                 Send-Json $ctx @{ ok = $true; count = [Math]::Min($cnt,2000);
                                   capped = ($cnt -gt 2000) }
+            }
+            elseif ($ctx.Request.HttpMethod -eq "GET" -and $path -eq "/api/skill-verify") {
+                # parity _g_skill_verify — đọc khối `verify:` trong
+                # frontmatter SKILL.md (`.devin` bị serve chặn dotfile →
+                # đi qua bridge). name lạ → 404; ký tự lạ → 400.
+                $nm = ([string]$ctx.Request.QueryString["name"]).Trim()
+                if ($nm -notmatch '^[a-z0-9-]{1,64}$') {
+                    Send-Json $ctx @{ err = "tên skill không hợp lệ" } 400
+                } else {
+                    $sfp = Join-Path $SkillsDir "$nm\SKILL.md"
+                    if (-not (Test-Path $sfp)) {
+                        Send-Json $ctx @{ err = "không có skill đó" } 404
+                    } else {
+                        $items = @()
+                        $inFm = $false; $inV = $false; $cur = $null
+                        foreach ($ln in (Get-Content $sfp -Encoding UTF8 -TotalCount 120)) {
+                            $t = $ln.Trim()
+                            if ($t -eq "---") {
+                                if ($inFm) { break }
+                                $inFm = $true; continue
+                            }
+                            if (-not $inFm) { continue }
+                            if ($ln.Length -and $ln[0] -ne ' ' -and $ln[0] -ne "`t") {
+                                $inV = ($t -eq "verify:"); continue
+                            }
+                            if ($inV) {
+                                if ($t.StartsWith("- ")) {
+                                    if ($cur) { $items += $cur }
+                                    $cur = @{}
+                                    $t = $t.Substring(2)
+                                }
+                                if ($cur -and $t -match '^([A-Za-z_]+)\s*:\s*(.*)$' -and
+                                    -not $t.StartsWith("#")) {
+                                    $cur[$Matches[1]] = $Matches[2].Trim().Trim('"' + "'")
+                                }
+                            }
+                        }
+                        if ($cur) { $items += $cur }
+                        Send-Json $ctx @{ ok = $true; name = $nm; verify = @($items) }
+                    }
+                }
             }
             elseif ($ctx.Request.HttpMethod -eq "POST" -and $path -eq "/api/prompt") {
                 $reader = New-Object System.IO.StreamReader($ctx.Request.InputStream, [System.Text.Encoding]::UTF8)

@@ -8,6 +8,9 @@ allowed-tools:
   - read
   - exec
   - ask_user_question
+verify:
+  - hint: "Open the customers-by-region folder — one file per region, all present"
+  - hint: "Original customer file untouched"
 ---
 
 You're about to split a customer list by region for someone who does NOT

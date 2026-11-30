@@ -2743,6 +2743,7 @@ class Handler(BaseHTTPRequestHandler):
         "/api/bots":          "_g_bots",
         "/api/install-brain": "_g_install_brain",
         "/api/skills":        "_g_skills",
+        "/api/skill-verify":  "_g_skill_verify",
         "/api/doctor":        "_g_doctor",
         "/api/repeat-suggest":"_g_repeat_suggest",
     }
@@ -3051,6 +3052,57 @@ class Handler(BaseHTTPRequestHandler):
         except OSError:
             pass
         return ""
+
+    @staticmethod
+    def _skill_verify_items(fp):
+        """Đọc khối `verify:` trong frontmatter SKILL.md — list các
+        phần tử `- key: value` (check máy: dir/glob/min_count/fresh_min/
+        sub, hoặc `- hint:` = checklist người tick). Parser tối thiểu
+        đúng subset YAML đang dùng, không kéo dependency."""
+        items, in_fm, in_v = [], False, False
+        try:
+            with open(fp, encoding="utf-8-sig") as f:
+                for line in f:
+                    s = line.rstrip("\n")
+                    t = s.strip()
+                    if t == "---":
+                        if in_fm:
+                            break
+                        in_fm = True
+                        continue
+                    if not in_fm:
+                        continue
+                    if not s[:1].isspace():
+                        # dòng cột 0 = key top-level — kết thúc khối verify
+                        in_v = t == "verify:"
+                        continue
+                    if in_v:
+                        if t.startswith("- "):
+                            items.append({})
+                            t = t[2:]
+                        if items and ":" in t and not t.startswith("#"):
+                            k, _, v = t.partition(":")
+                            items[-1][k.strip()] = v.strip() \
+                                   .strip('"\'')
+        except OSError:
+            pass
+        return items
+
+    def _g_skill_verify(self):
+        """GET /api/skill-verify?name=<skill> — trả list `verify:` của
+        skill trong .devin/skills/ (bridge đọc thay cho serve tĩnh vì
+        `.devin` bị dotfile-guard chặn — decision: serve không mở
+        exception). name lạ → 404; name có ký tự lạ/../ → 400."""
+        import re
+        q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+        name = (q.get("name") or [""])[0].strip()
+        if not re.fullmatch(r"[a-z0-9-]{1,64}", name):
+            self._json({"err": "tên skill không hợp lệ"}, 400); return
+        fp = os.path.join(SKILLS_DIR, name, "SKILL.md")
+        if not os.path.isfile(fp):
+            self._json({"err": "không có skill đó"}, 404); return
+        self._json({"ok": True, "name": name,
+                    "verify": self._skill_verify_items(fp)})
 
     def _g_skills(self):
         """Danh sách skill cho slash-menu trong chat — đọc tên folder
@@ -3378,12 +3430,31 @@ class Handler(BaseHTTPRequestHandler):
         d = os.path.normpath(os.path.expanduser(
             (q.get("path") or [""])[0].strip()))
         pat = (q.get("pattern") or ["*"])[0].strip()[:100]
-        # pattern không được leo lên trên (../) — chỉ glob trong dir
-        if ".." in pat or "/" in pat or "\\" in pat:
-            pat = "*"
+        # pattern không được leo lên trên (../) — chỉ glob trong dir;
+        # comma-list ("*.jpg,*.png") = tổng các pattern; sub=1 → ** đệ quy
+        pats = [p for p in pat.split(",") if p] or ["*"]
+        if any(".." in p or "/" in p or "\\" in p for p in pats):
+            pats = ["*"]
+        sub = (q.get("sub") or [""])[0] == "1"
+        try:
+            fresh = int((q.get("fresh") or ["0"])[0])
+        except ValueError:
+            fresh = 0
+        cut = time.time() - fresh * 60 if fresh > 0 else 0
         if d and os.path.isdir(d) and not path_sensitive(d):
-            n = sum(1 for _ in _glob.iglob(
-                os.path.join(d, pat), recursive=False))
+            hits = set()
+            for p in pats:
+                for fp in _glob.iglob(os.path.join(d, "**", p) if sub
+                                      else os.path.join(d, p),
+                                      recursive=sub):
+                    if (os.path.isfile(fp)
+                            and (not cut or os.path.getmtime(fp) >= cut)):
+                        hits.add(fp)
+                    if len(hits) > 2000:
+                        break
+                if len(hits) > 2000:
+                    break
+            n = len(hits)
             self._json({"ok": True, "count": min(n, 2000),
                         "capped": n > 2000})
         else:

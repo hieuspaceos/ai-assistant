@@ -8,6 +8,9 @@ allowed-tools:
   - read
   - exec
   - ask_user_question
+verify:
+  - hint: "File đã nằm đúng folder theo loại/ngày đã chọn"
+  - hint: "Không file nào mất — chỉ di chuyển, không xoá"
 ---
 
 Dọn folder bừa bộn cho người không biết kỹ thuật. Họ sợ nhất là **mất
