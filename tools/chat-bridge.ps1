@@ -214,8 +214,8 @@ $MaxEvents = 3000
 # /api/respond trước đây nhận id/optionId tuỳ ý → tự duyệt thay học viên.
 $script:PermPending = @{}      # id -> @{ options = @(optionId); ts = epoch }
 # Task grants (trust-harness ph-04) — "cho phép trong tác vụ này":
-# quyền có HẠN sống CHỈ trong memory bridge (KHÔNG ghi
-# exec-allowlist.json); restart bridge = mất sạch; "Việc mới" = clear.
+# quyền có HẠN sống CHỈ trong memory bridge (không đụng file allowlist
+# lệnh); restart bridge = mất sạch; "Việc mới" = clear.
 $script:TaskGrants = @{}       # grant_key -> expires_epoch (unix sec)
 $GrantTtl = 900
 try {
@@ -3459,15 +3459,25 @@ try {
                     if ($oid -eq "__task_grant__") {
                         # ph-04 — ghi grant memory ~15' rồi trả allow_once
                         # thật (não không biết optionId ảo); KHÔNG đụng
-                        # exec-allowlist.json (audit-3 M1).
-                        $gk = if ($rec.grant_key) { $rec.grant_key } `
-                              else { Get-GrantKey @{} $rec.title }
-                        $script:TaskGrants[$gk] =
-                            [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() + $GrantTtl
+                        # exec-allowlist.json (audit-3 M1). CHỈ ghi khi
+                        # card có option allow* thật — kẻo grant "ma"
+                        # auto-duyệt lượt sau trong khi lượt này bị từ chối.
+                        $pick = $null
                         foreach ($o in $rec.opts) {
-                            if ([string]$o.kind -match '^(?i)allow') { $sendOid = $o.optionId; break }
+                            if ([string]$o.kind -match '^(?i)allow') { $pick = $o.optionId; break }
                         }
-                        $granted = $true
+                        if ($null -ne $pick) {
+                            $gk = if ($rec.grant_key) { $rec.grant_key } `
+                                  else { Get-GrantKey @{} $rec.title }
+                            $script:TaskGrants[$gk] =
+                                [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() + $GrantTtl
+                            $sendOid = $pick
+                            $granted = $true
+                        } elseif ($rec.opts.Count -gt 0) {
+                            $sendOid = [string]$rec.opts[0].optionId   # từ chối lượt này
+                        } else {
+                            $sendOid = $null   # card rỗng → báo não hủy
+                        }
                     }
                     Write-ConsentAudit $key "perm" $rec.title "button" $rec.ts `
                         ($(if ($oid -eq "__cancel__") { "deny" }
@@ -3482,6 +3492,11 @@ try {
                         $payload = [ordered]@{
                             jsonrpc = "2.0"; id = $body.id
                             error = @{ code = -32800; message = "học viên không đồng ý" }
+                        }
+                    } elseif ($null -eq $sendOid) {
+                        $payload = [ordered]@{
+                            jsonrpc = "2.0"; id = $body.id
+                            error = @{ code = -32602; message = "không có option duyệt" }
                         }
                     } else {
                         $payload = [ordered]@{

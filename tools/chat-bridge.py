@@ -3953,15 +3953,30 @@ class Handler(BaseHTTPRequestHandler):
             if oid == "__task_grant__":
                 # ph-04 — ghi grant memory ~15' rồi trả allow_once thật
                 # (não không biết optionId ảo). Grant CHỈ memory: không
-                # đụng exec-allowlist.json (audit-3 M1).
-                task_grants[rec.get("grant_key") or
-                            _grant_key({}, rec.get("title") or "")] \
-                    = time.time() + GRANT_TTL
-                send_oid = _pick_allow(rec.get("opts") or []) or oid
-                granted = True
+                # đụng exec-allowlist.json (audit-3 M1). CHỈ ghi khi
+                # card thật sự có option allow* — pick rơi về reject
+                # hoặc opts rỗng mà vẫn ghi là grant "ma" auto-duyệt
+                # các lượt sau trong khi lượt này bị từ chối.
+                opts0 = rec.get("opts") or []
+                pick = _pick_allow(opts0)
+                kind_pick = next((
+                    str(o.get("kind", "")).lower() for o in opts0
+                    if o.get("optionId") == pick), "")
+                if pick is not None and kind_pick.startswith("allow"):
+                    task_grants[rec.get("grant_key") or
+                                _grant_key({}, rec.get("title") or "")] \
+                        = time.time() + GRANT_TTL
+                    send_oid = pick
+                    granted = True
+                else:
+                    send_oid = pick    # reject/None — từ chối lượt này
             payload = {"jsonrpc": "2.0", "id": rid,
                        "result": {"outcome": {"outcome": "selected",
-                                              "optionId": send_oid}}}
+                                              "optionId": send_oid}}} \
+                if send_oid is not None else \
+                {"jsonrpc": "2.0", "id": rid,
+                 "error": {"code": -32602,
+                           "message": "không có option duyệt"}}
         # cancel từ chat: giết luôn hộp thoại native đang mở (nếu có)
         p = rec.get("proc")
         if p is not None:
