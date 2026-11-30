@@ -37,7 +37,7 @@ Vá consent + guard trước khi mọi tính năng khác đặt lên nó.
   standing "đừng hỏi lại", trust-tier pack, advisor, task.source.
   Thứ tự phase: **01 → 02 → 04 → 05 → 06 → 03** (sau harden-06).
   ph-01 (c349544), ph-02 standing, ph-04 trust-tier done.
-  Tiếp ph-05 guided-replay.
+  xong 01,02,04,05; tiếp ph-06 task.source groundwork rồi ph-03.
 
 ## Đợt 3 — Song song / độc lập (làm khi rảnh, thứ tự tuỳ ý)
 

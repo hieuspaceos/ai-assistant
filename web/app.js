@@ -80,6 +80,7 @@ const I18N = {
     wzStep: 'Bước', wzBack: 'Quay lại', wzNext: 'Tiếp', wzDone: 'Xong — xem toàn bộ',
     wzAll: 'Xem hết', wzSteps: 'Xem từng bước', wzIntro: 'Giới thiệu',
     wtLaunch: '▶ Dùng ngay', wtClose: 'Đóng hướng dẫn',
+    retiredTag: 'dạy lại', retiredTitle: 'Công thức này hỏng do trang web đã đổi — nên nhờ trợ lý dạy lại',
     wtSkip: 'Bỏ qua', wtSend: 'Gửi', wtPick: 'Chọn file/folder',
     wtOpenUrl: 'Mở trang', wtDidIt: 'Mình đã làm xong', wtWaiting: 'Trợ lý đang làm — đợi xíu…',
     wtAuto: 'Để trợ lý lo luôn', wtReveal: 'Mở trong Finder',
@@ -195,6 +196,7 @@ const I18N = {
     wzStep: 'Step', wzBack: 'Back', wzNext: 'Next', wzDone: 'Done — view all',
     wzAll: 'View all', wzSteps: 'Step by step', wzIntro: 'Overview',
     wtLaunch: '▶ Use it now', wtClose: 'Close walkthrough',
+    retiredTag: 're-teach', retiredTitle: 'This recipe broke because the site changed — ask the assistant to re-teach it',
     wtSkip: 'Skip', wtSend: 'Send', wtPick: 'Pick file/folder',
     wtOpenUrl: 'Open page', wtDidIt: 'I did it', wtWaiting: 'Assistant is working — hold on…',
     wtAuto: 'Let the assistant do it', wtReveal: 'Open in Finder',
@@ -355,6 +357,9 @@ function renderLessonList() {
     const btn = document.createElement('button');
     btn.className = 'lesson';
     btn.innerHTML = `<span class="num">${i + 1}</span><span class="t">${escapeHtml(b.title)}</span>` +
+      (b.retired
+        ? `<span class="retired" title="${escapeHtml(t('retiredTitle'))}">⟳ ${escapeHtml(t('retiredTag'))}</span>`
+        : '') +
       `<span class="del" role="button" title="${escapeHtml(t('delLessonTitle'))}">×</span>`;
     btn.onclick = () => selectLesson(b, btn);
     btn.querySelector('.del').onclick = (ev) => { ev.stopPropagation(); deleteLesson(b); };

@@ -2188,6 +2188,98 @@ try {
                     Send-Json $ctx @{ ok = $true; left = $rules.Count }
                 }
             }
+            elseif ($ctx.Request.HttpMethod -eq "POST" -and $path -eq "/api/habit/save") {
+                # parity _h_habit_save — ghi habit {op,target_label,host}
+                # vào workspace/<tool>/walkthrough.json; sanitize cứng,
+                # KHÔNG text nội dung.
+                $tool = [string]$body.tool
+                if ($tool -notmatch '^tool-[a-z0-9][a-z0-9-]{0,60}$') {
+                    Send-Json $ctx @{ err = "tool không hợp lệ" } 400
+                } else {
+                    $fp = Join-Path $WorkDir "workspace\$tool\walkthrough.json"
+                    if (-not (Test-Path $fp)) {
+                        Send-Json $ctx @{ err = "tool không hợp lệ" } 400
+                    } else {
+                        $ops = @("query","snapshot","click","tclick","type",
+                                 "tinsert","paste","key","scroll","wait","goto",
+                                 "open","select","t-select","act")
+                        $steps = @()
+                        foreach ($st in @($body.steps | Select-Object -First 40)) {
+                            $op = [string]$st.op
+                            if ($ops -notcontains $op) { continue }
+                            $lb = [string]$st.target_label
+                            if ($lb.Length -gt 80) { $lb = $lb.Substring(0,80) }
+                            $ho = [string]$st.host
+                            if ($ho.Length -gt 120) { $ho = $ho.Substring(0,120) }
+                            $steps += [ordered]@{ op = $op
+                                target_label = $lb; host = $ho }
+                        }
+                        if (-not $steps.Count) {
+                            Send-Json $ctx @{ err = "không có bước hợp lệ" } 400
+                        } else {
+                            $wt = Load-Json $fp $null
+                            if ($null -eq $wt) {
+                                Send-Json $ctx @{ err = "walkthrough đọc không được" } 500
+                            } else {
+                                $oldH = $wt.habit
+                                $fc = 0; $ret = $false
+                                if ($oldH) {
+                                    $fc = [int]$oldH.fail_count
+                                    $ret = [bool]$oldH.retired
+                                }
+                                $wt | Add-Member -Force -NotePropertyName habit `
+                                    -NotePropertyValue ([ordered]@{
+                                        steps = $steps; fail_count = $fc
+                                        retired = $ret
+                                        saved_at = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() })
+                                Save-Json $fp $wt
+                                Send-Json $ctx @{ ok = $true; steps = $steps.Count }
+                            }
+                        }
+                    }
+                }
+            }
+            elseif ($ctx.Request.HttpMethod -eq "POST" -and $path -eq "/api/habit/fail") {
+                # parity _h_habit_fail — bước habit lệch trang thật →
+                # đếm; >=3 → retired trong walkthrough + manifest.
+                $tool = [string]$body.tool
+                $fp = Join-Path $WorkDir "workspace\$tool\walkthrough.json"
+                if ($tool -notmatch '^tool-[a-z0-9][a-z0-9-]{0,60}$' -or
+                    -not (Test-Path $fp)) {
+                    Send-Json $ctx @{ err = "tool không hợp lệ" } 400
+                } else {
+                    $wt = Load-Json $fp $null
+                    if ($null -eq $wt) {
+                        Send-Json $ctx @{ err = "walkthrough đọc không được" } 500
+                    } else {
+                        if (-not $wt.habit) {
+                            $wt | Add-Member -Force -NotePropertyName habit `
+                                -NotePropertyValue ([ordered]@{ steps = @(); fail_count = 0 })
+                        }
+                        $wt.habit.fail_count = [int]$wt.habit.fail_count + 1
+                        $retired = ($wt.habit.fail_count -ge 3)
+                        if ($retired) {
+                            $wt.habit | Add-Member -Force -NotePropertyName retired `
+                                -NotePropertyValue $true
+                            $mfp = Join-Path $WorkDir "workspace\manifest.json"
+                            $m = Load-Json $mfp $null
+                            if ($m -and $m.lessons) {
+                                foreach ($l in $m.lessons) {
+                                    if ($l.folder -eq $tool) {
+                                        $l | Add-Member -Force -NotePropertyName retired `
+                                            -NotePropertyValue $true
+                                    }
+                                }
+                                Save-Json $mfp $m
+                            }
+                        }
+                        Save-Json $fp $wt
+                        Send-Json $ctx @{ ok = $true
+                            fail_count = $wt.habit.fail_count
+                            retired = $retired }
+                    }
+                }
+            }
             elseif ($ctx.Request.HttpMethod -eq "GET" -and $path -eq "/api/skills") {
                 # Slash-menu trong chat — parity _g_skills: tên folder
                 # skill + mô tả ngắn từ frontmatter SKILL.md. ph-04:

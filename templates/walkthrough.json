@@ -25,6 +25,7 @@
     "then_probe": "Trên open-url: {app:'zalo'} → step tự qua khi app báo đã nối (user login xong không cần bấm).",
     "media":      "Mọi step kèm `media`: {type:'image'|'video'|'file'|'audio', src}. Ảnh/bảng/link cứ viết trong body markdown."
   },
+  "_habit": "field 'habit' = trace của một run ĐÃ VERIFY — agent ghi qua POST /api/habit/save {tool, steps:[{op, target_label, host}]} SAU KHI tool chạy xong đúng ý học viên. sanitize cứng: chỉ op+target_label+host, KHÔNG text nội dung. Não lần sau đọc habit làm thứ tự gợi ý — VẪN quan sát trang thật + qua mọi gate (không phải macro). Bước lệch trang → bỏ, POST /api/habit/fail; fail_count>=3 → retired + manifest đánh dấu cần dạy lại.",
   "_patterns": "Trợ lý HAY HỎI LẼ giữa một run (xác nhận 'làm luôn không?', hỏi nghĩa dữ liệu, xin quyền) — không đoán trướ được bao nhiêu lượt. Sau MỖI bước prompt/wait-run, luôn xếp một prompt optional 'Trả lời trợ lý' (placeholder 'trả lời câu hỏi của trợ lý…', body nhắc: hỏi gì thì gõ, không thì Bỏ qua) rồi một wait-run — vòng lặp thủ công này gánh mọi lượt hỏi lẻ mà runner không cần thông minh.",
 
   "title": "{{tên công cụ — VD: Tách khách theo tỉnh}}",

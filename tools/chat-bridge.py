@@ -2002,6 +2002,8 @@ class Handler(BaseHTTPRequestHandler):
         "/api/remove-permission":"_h_remove_permission",
         "/api/fs-op":         "_h_fs_op",
         "/api/standing":      "_h_standing_delete",
+        "/api/habit/save":    "_h_habit_save",
+        "/api/habit/fail":    "_h_habit_fail",
         "/api/connections":   "_h_connections",
         "/api/remove-connection":"_h_remove_connection",
         "/api/secrets":       "_h_secrets",
@@ -2508,6 +2510,79 @@ class Handler(BaseHTTPRequestHandler):
                 except Exception:
                     pass
         self._json({"ok": True, "config": cfg})
+
+    # Guided-replay (consent-learns ph-05): habit = trace op+label của
+    # run đã verify — GỢI Ý thứ tự cho não lần sau, KHÔNG macro: vẫn quan
+    # sát trang thật + qua mọi consent gate. Bridge chỉ lưu/đếm fail —
+    # không thi hành, nên không có đường bypass nào.
+    HABIT_OPS = {"query", "snapshot", "click", "tclick", "type",
+                 "tinsert", "paste", "key", "scroll", "wait", "goto",
+                 "open", "select", "t-select", "act"}
+
+    def _habit_tool(self, data):
+        t = str(data.get("tool") or "")
+        if not re.fullmatch(r"tool-[a-z0-9][a-z0-9-]{0,60}", t):
+            return None, None
+        fp = os.path.join(os.path.abspath(CWD), "workspace", t,
+                          "walkthrough.json")
+        return (fp if os.path.isfile(fp) else None), t
+
+    def _h_habit_save(self, data):
+        fp, _ = self._habit_tool(data)
+        if not fp:
+            return self._json({"err": "tool không hợp lệ"}, 400)
+        # sanitize cứng: chỉ op + target_label + host — KHÔNG text nội
+        # dung (bài đăng, tin nhắn) — habit không được mang data nhạy
+        steps = []
+        for st in (data.get("steps") or [])[:40]:
+            if not isinstance(st, dict):
+                continue
+            op = str(st.get("op") or "")
+            if op not in self.HABIT_OPS:
+                continue
+            steps.append({
+                "op": op,
+                "target_label": str(st.get("target_label") or "")[:80],
+                "host": str(st.get("host") or "")[:120]})
+        if not steps:
+            return self._json({"err": "không có bước hợp lệ"}, 400)
+        try:
+            wt = json.load(open(fp, encoding="utf-8"))
+        except Exception:
+            return self._json({"err": "walkthrough đọc không được"}, 500)
+        old_h = wt.get("habit") or {}
+        wt["habit"] = {
+            "steps": steps,
+            "fail_count": int(old_h.get("fail_count") or 0),
+            "retired": bool(old_h.get("retired")),
+            "saved_at": int(time.time())}
+        save_json(fp, wt)
+        self._json({"ok": True, "steps": len(steps)})
+
+    def _h_habit_fail(self, data):
+        fp, tool = self._habit_tool(data)
+        if not fp:
+            return self._json({"err": "tool không hợp lệ"}, 400)
+        try:
+            wt = json.load(open(fp, encoding="utf-8"))
+        except Exception:
+            return self._json({"err": "walkthrough đọc không được"}, 500)
+        h = wt.setdefault("habit", {"steps": [], "fail_count": 0})
+        h["fail_count"] = int(h.get("fail_count") or 0) + 1
+        retired = h["fail_count"] >= 3
+        if retired:
+            h["retired"] = True   # site đổi — công thức cũ không còn đúng
+            mfp = os.path.join(os.path.abspath(CWD), "workspace",
+                               "manifest.json")
+            m = load_json(mfp, None)
+            if isinstance(m, dict):
+                for l in m.get("lessons") or []:
+                    if l.get("folder") == tool:
+                        l["retired"] = True
+                save_json(mfp, m)
+        save_json(fp, wt)
+        self._json({"ok": True, "fail_count": h["fail_count"],
+                    "retired": retired})
 
     def _g_standing(self):
         self._json({"rules": _standing_rules()})

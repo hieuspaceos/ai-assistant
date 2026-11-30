@@ -286,11 +286,14 @@ try:
     t = prompt_bg()
     t.join(8)
     evs = []
-    for _ in range(40):
+    seen_user = False   # done dư của lượt 1 có thể còn lại trong store —
+    for _ in range(40): # chỉ tính done đến SAU user_msg của lượt này
         e2, cur = evs_since(cur)
         evs += e2
-        if any(e.get("t") == "done" for e in e2):
-            break
+        if any(e.get("t") == "user_msg" for e in e2):
+            seen_user = True
+        if seen_user and any(e.get("t") == "done" for e in e2):
+            break       # perm:auto luôn được phát trước done của lượt
         time.sleep(0.3)
     ts = [e.get("t") for e in evs]
     check("perm" not in ts, f"lượt 2: KHÔNG card ({ts})")

@@ -85,7 +85,15 @@ này làm trên file/app nào? đầu ra mong muốn là gì?
    nguồn gốc: thêm `"<ten>": {"origin": "agent", "ts": <epoch>}` vào
    `.devin/skill-origins.json` (provenance cho trust-tier — skill do
    trợ lý sinh, tier giữa user và org).
-7. **Báo học viên** (câu ngắn, lời thường): công cụ tên gì, gõ `/command`
+7. **Ghi habit nếu công cụ lái trình duyệt** (mo-web): sau khi run
+   đầu xong và học viên xác nhận kết quả đúng ý, trích lại trace —
+   action đã làm + nhãn nút/ô đã bấm + host — rồi
+   `POST :7682/api/habit/save {"tool": "tool-XX-<slug>",
+   "steps": [{"op": "click", "target_label": "Gửi",
+   "host": "chat.zalo.me"}, ...]}`. Chỉ ghi SAU run verify; KHÔNG ghi
+   chữ đã gõ hay nội dung đọc được — bridge chỉ nhận op + label +
+   host. Habit là gợi ý thứ tự cho lần sau, không phải macro.
+8. **Báo học viên** (câu ngắn, lời thường): công cụ tên gì, gõ `/command`
    ở đâu, guide nằm ở mục nào trên portal. Kèm: *"lần sau quên thì mở
    lại guide, hoặc gõ `/huong-dan` để mình dẫn từng bước"*.
 
