@@ -38,7 +38,7 @@ Vá consent + guard trước khi mọi tính năng khác đặt lên nó.
 
 ## Đợt 3 — Song song / độc lập (làm khi rảnh, thứ tự tuỳ ý)
 
-- [ ] `no-llm-macro` **ph-02** — chip gợi ý "lưu thành công cụ".
+- [x] `no-llm-macro` **ph-02** — chip gợi ý "lưu thành công cụ".
 - [ ] `trust-harness` **ph-02** — skill-verify endpoint.
 - [ ] `trust-harness` **ph-04** — quyền 15 phút (card-UI chạy SAU
   consent-learns 02 để khỏi đạp nhau ở `.perm` render).

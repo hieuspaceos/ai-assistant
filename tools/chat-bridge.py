@@ -591,6 +591,124 @@ def _checkpoint_undo(turn):
     return {"ok": True, "restored": restored, "removed_new": removed_new,
             "skipped": skipped}, 200
 
+# ---------- repeat-suggest (no-llm-macro ph-02) ----------
+# Đếm prompt lặp trong history → portal gợi ý "Lưu thành công cụ".
+# Đếm LAZY khi GET — không thêm IO vào đường prompt nóng. Dismissed
+# persist ở .logs/repeat-dismissed.json (mất cũng không sao).
+REPEAT_FP = os.path.join(os.path.dirname(HIST_FP),
+                        "repeat-dismissed.json")
+REPEAT_MIN = 3                  # ≥3 lần trong 30 ngày → gợi ý
+REPEAT_DAYS = 30
+REPEAT_TAIL = 512 * 1024        # chỉ đọc tối đa 512KB cuối history
+
+_repeat_space = re.compile(r"\s+")
+_repeat_quote = re.compile(r"[\"'][^\"']*[\"']")
+_repeat_path = re.compile(
+    r"(?:[A-Za-z]:[\\/]|~[\\/]|\.{1,2}[\\/]|/)?[\w.\-]+(?:[\\/][\w.\-]+)+")
+_repeat_num = re.compile(r"\b\d[\d.,:]*\b")
+
+def _repeat_key(text):
+    """prompt → key lặp: lowercase + bỏ phần biến động (quoted, path,
+    số) — giữ động từ/skill-name/loại file. Quá tay thì mọi prompt về
+    một key; giữ nguyên từ khoá nghiệp vụ để tách đúng."""
+    t = _repeat_space.sub(" ", str(text).lower()).strip()
+    t = _repeat_quote.sub(" ", t)
+    t = _repeat_path.sub(" ", t)
+    t = _repeat_num.sub(" ", t)
+    return _repeat_space.sub(" ", t).strip()
+
+def _repeat_skill_names():
+    """Tên skill đã có (/x hoặc command trong manifest) → prompt gọi
+    lệnh đó không phải việc-lặp-cần-lưu."""
+    names = set()
+    try:
+        for d in os.listdir(SKILLS_DIR):
+            if not d.startswith("."):
+                names.add(d)
+    except OSError:
+        pass
+    try:
+        for lg in os.listdir(SKILL_PACKS):
+            p = os.path.join(SKILL_PACKS, lg)
+            if os.path.isdir(p):
+                for d in os.listdir(p):
+                    names.add(d)
+    except OSError:
+        pass
+    try:
+        mf = json.load(open(os.path.join(MC_DIR, "manifest.json"),
+                            encoding="utf-8"))
+        for c in mf.get("recipes") or []:
+            cmd = str((c or {}).get("command") or "").lstrip("/")
+            if cmd:
+                names.add(cmd)
+    except (OSError, ValueError):
+        pass
+    return names
+
+def _repeat_stats():
+    """→ top 3 [{key, count, sample_prompt, kind}] — đếm user_msg +
+    wf_run trong tail; lọc dismissed + prompt gọi skill đã có +
+    prompt của chính flow lưu-công-cụ (tao-cong-cu)."""
+    counts = {}      # key -> [count, sample]
+    cutoff = int(time.time()) - REPEAT_DAYS * 86400
+    try:
+        size = os.path.getsize(HIST_FP)
+        with open(HIST_FP, "rb") as f:
+            if size > REPEAT_TAIL:
+                f.seek(-REPEAT_TAIL, os.SEEK_END)
+                f.readline()      # bỏ dòng cắt giữa chừng
+            data = f.read().decode("utf-8", "replace")
+    except OSError:
+        return []
+    for ln in data.splitlines():
+        try:
+            ev = json.loads(ln)
+        except ValueError:
+            continue
+        ts = ev.get("ts")
+        if ts and int(ts) < cutoff:   # event cũ không ts → vẫn đếm
+            continue                  # (tail vốn nhỏ, chấp nhận)
+        t = ev.get("t")
+        if t == "wf_run" and ev.get("wf"):
+            k = "wf:" + str(ev["wf"])
+            sample = str(ev.get("title") or ev["wf"])
+        elif t == "user_msg":
+            txt = str(ev.get("text") or "")
+            if "tao-cong-cu" in txt.lower() or "create-tool" \
+                    in txt.lower():
+                continue            # prompt của chính flow lưu tool
+            k = _repeat_key(txt)
+            sample = txt.strip()[:80]
+        else:
+            continue
+        if not k:
+            continue
+        ent = counts.setdefault(k, [0, sample])
+        ent[0] += 1
+    dismissed = load_json(REPEAT_FP, {}) or {}
+    skills = _repeat_skill_names()
+    out = []
+    for k, (n, sample) in counts.items():
+        if n < REPEAT_MIN or k in dismissed:
+            continue
+        first = k.split()[0] if k.split() else ""
+        if first.lstrip("/") in skills or any(
+                w.lstrip("/") in skills for w in k.split()[:2]):
+            continue               # prompt đã gọi skill có sẵn
+        out.append({"key": k, "count": n, "sample_prompt": sample,
+                    "kind": "workflow" if k.startswith("wf:")
+                             else "prompt"})
+    out.sort(key=lambda x: -x["count"])
+    return out[:3]
+
+def _repeat_dismiss(key):
+    d = load_json(REPEAT_FP, {}) or {}
+    if len(d) >= 200:              # cap — file .logs phình vô hạn không
+        d = dict(list(d.items())[-100:])
+    d[str(key)[:200]] = True
+    save_json(REPEAT_FP, d)
+
 def hist_write(ev):
     global _hist_permed, _hist_f, _hist_writes, _hist_flush_at
     if ev.get("t") in ("perm", "perm_done", "perm_expired",
@@ -2591,6 +2709,7 @@ class Handler(BaseHTTPRequestHandler):
         "/api/install-brain": "_g_install_brain",
         "/api/skills":        "_g_skills",
         "/api/doctor":        "_g_doctor",
+        "/api/repeat-suggest":"_g_repeat_suggest",
     }
     POST_ROUTES = {
         "/api/prompt":        "_h_prompt",
@@ -2622,6 +2741,7 @@ class Handler(BaseHTTPRequestHandler):
         "/api/upload-paste":  "_h_upload_paste",
         "/api/support-bundle":"_h_support_bundle",
         "/api/undo":          "_h_undo",
+        "/api/repeat-dismiss":"_h_repeat_dismiss",
     }
 
     def do_GET(self):
@@ -3369,7 +3489,7 @@ class Handler(BaseHTTPRequestHandler):
         # đủ hai chiều (trước đây history chỉ có lời trợ lý). Broadcast
         # sau khi giữ lock, trước khi forward cho não — thứ tự event
         # đúng với thứ tự hiển thị.
-        _um = {"t": "user_msg",
+        _um = {"t": "user_msg", "ts": int(time.time()),
                "text": str(data.get("text", ""))[:4000]}
         if task_source[0] != "user":      # ph-06 — event khai nguồn
             _um["source"] = task_source[0]
@@ -3407,6 +3527,21 @@ class Handler(BaseHTTPRequestHandler):
                        "n": len(res["restored"]) + len(res["removed_new"]),
                        "skipped": len(res["skipped"])})
         self._json(res, code)
+
+    def _g_repeat_suggest(self):
+        # no-llm-macro ph-02: top việc lặp → chip "Lưu thành công cụ"
+        # trên portal. Đếm lazy — history tail đọc vài trăm KB là rẻ.
+        self._json({"suggest": _repeat_stats()})
+
+    def _h_repeat_dismiss(self, data):
+        # Bấm "Để sau" → key vào .logs/repeat-dismissed.json, không
+        # gợi lại nữa. OPEN_OK: chỉ ghi file trong .logs, quyền ngang
+        # mọi POST nội bộ khác; không đụng file người dùng.
+        key = str(data.get("key") or "")[:200]
+        if not key:
+            self._json({"err": "thiếu key"}, 400); return
+        _repeat_dismiss(key)
+        self._json({"ok": True})
 
     def _h_cancel(self, data):
         # Nút "Dừng" trong chat: não đang chạy lượt → notification
@@ -4360,12 +4495,12 @@ class Handler(BaseHTTPRequestHandler):
         # Ý không nằm đây: broadcast(err) clear toàn bộ perm_pending +
         # mark lượt done — agent cầm token giết được card đang mở.
         if t not in ("inj_suspect", "perm:auto", "env_scrub",
-                     "loop_detected", "warn"):
+                     "loop_detected", "warn", "wf_run"):
             self._json({"err": "event type không được phép"}, 400)
             return
         ev = {k: data[k] for k in ("t", "action", "patterns",
                                    "dropped", "title", "pattern",
-                                   "msg", "kind", "tab")
+                                   "msg", "kind", "tab", "wf")
               if k in data}
         # ph-06 — event nội bộ luôn mang source (beacon/tool); giữ khi
         # caller khai để audit, mặc định "beacon".

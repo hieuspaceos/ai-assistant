@@ -1757,6 +1757,111 @@ function Invoke-CkptUndo($turn) {
                 removed_new = $removedNew; skipped = $skipped }, 200)
 }
 
+# ---------- repeat-suggest (no-llm-macro ph-02) — parity _repeat_*
+# bên .py. KHÁC NGUỒN ĐẾM: .py đọc tail chat-history.jsonl (30 ngày),
+# ps1 không ghi history file → đếm trên EventStore trong RAM (cửa sổ
+# = session hiện tại, restart bridge thì đếm lại từ đầu — spec cho
+# phép, stats mất không sao). Dismissed persist .logs\repeat-dismissed
+# .json — file chung nên đổi bridge không mất.
+$script:RepeatFp = Join-Path $WorkDir ".logs\repeat-dismissed.json"
+$script:RepeatMin = 3
+$script:RepeatDays = 30
+
+function Get-RepeatKey($text) {
+    # parity _repeat_key: lowercase + bỏ quoted/path/số — giữ động từ
+    # + skill-name + loại file (normalize quá tay gom hết về 1 key).
+    $t = ([string]$text).ToLower() -replace '\s+', ' '
+    $t = $t -replace '["''][^"'']*["'']', ' '
+    $t = $t -replace '(?:[A-Za-z]:[\\/]|~[\\/]|\.{1,2}[\\/]|/)?[\w.\-]+(?:[\\/][\w.\-]+)+', ' '
+    $t = $t -replace '\b\d[\d.,:]*\b', ' '
+    return ($t -replace '\s+', ' ').Trim()
+}
+
+function Get-RepeatSkillNames {
+    # parity _repeat_skill_names — tên skill/command đã có: .devin\
+    # skills + skill-packs\*\* + manifest recipes. Prompt gọi lệnh
+    # có sẵn không phải việc-lặp-cần-lưu.
+    $names = @{}
+    try {
+        foreach ($d in (Get-ChildItem $SkillsDir -Directory -ErrorAction Stop)) {
+            if (-not $d.Name.StartsWith(".")) { $names[$d.Name] = $true }
+        }
+    } catch {}
+    try {
+        foreach ($lg in (Get-ChildItem $SkillPacks -Directory -ErrorAction Stop)) {
+            foreach ($d in (Get-ChildItem $lg.FullName -Directory -ErrorAction Stop)) {
+                $names[$d.Name] = $true
+            }
+        }
+    } catch {}
+    $mf = Load-Json (Join-Path $McDir "manifest.json") $null
+    if ($mf -and $mf.recipes) {
+        foreach ($c in @($mf.recipes)) {
+            $cmd = ([string]$c.command).TrimStart('/')
+            if ($cmd) { $names[$cmd] = $true }
+        }
+    }
+    return $names
+}
+
+function Get-RepeatStats {
+    # parity _repeat_stats — → top 3 @{key,count,sample_prompt,kind}.
+    # Lọc: dismissed + prompt gọi skill đã có + prompt của chính flow
+    # tao-cong-cu (không gợi ý "lưu công cụ lưu công cụ").
+    $counts = @{}
+    $cutoff = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() - ($script:RepeatDays * 86400)
+    foreach ($ev in @($script:EventStore)) {
+        $ts = $ev["ts"]
+        if ($ts -and [long]$ts -lt $cutoff) { continue }
+        if ($ev.t -eq "wf_run" -and $ev.wf) {
+            $k = "wf:" + [string]$ev.wf
+            $sample = if ($ev.title) { [string]$ev.title } else { [string]$ev.wf }
+        } elseif ($ev.t -eq "user_msg") {
+            $txt = [string]$ev.text
+            $low = $txt.ToLower()
+            if ($low.Contains("tao-cong-cu") -or $low.Contains("create-tool")) { continue }
+            $k = Get-RepeatKey $txt
+            $sample = $txt.Trim(); if ($sample.Length -gt 80) { $sample = $sample.Substring(0,80) }
+        } else { continue }
+        if (-not $k) { continue }
+        if (-not $counts.ContainsKey($k)) { $counts[$k] = @(0, $sample) }
+        $counts[$k][0] += 1
+    }
+    $dismissed = @{}
+    $d = Load-Json $script:RepeatFp $null
+    if ($d) { foreach ($p in $d.PSObject.Properties) { $dismissed[$p.Name] = $true } }
+    $skills = Get-RepeatSkillNames
+    $out = @()
+    foreach ($k in @($counts.Keys)) {
+        $n = $counts[$k][0]
+        if ($n -lt $script:RepeatMin -or $dismissed.ContainsKey($k)) { continue }
+        $toks = @($k -split ' ' | Where-Object { $_ })
+        $isSkill = $false
+        foreach ($w in @($toks | Select-Object -First 2)) {
+            if ($skills.ContainsKey($w.TrimStart('/'))) { $isSkill = $true; break }
+        }
+        if ($isSkill) { continue }
+        $out += @{ key = $k; count = $n; sample_prompt = $counts[$k][1]
+                   kind = $(if ($k.StartsWith("wf:")) { "workflow" } else { "prompt" }) }
+    }
+    $out = @($out | Sort-Object { -$_.count } | Select-Object -First 3)
+    return $out
+}
+
+function Invoke-RepeatDismiss($key) {
+    # parity _repeat_dismiss — cap 200 key, giữ 100 mới nhất.
+    $d = @{}
+    $cur = Load-Json $script:RepeatFp $null
+    if ($cur) { foreach ($p in $cur.PSObject.Properties) { $d[$p.Name] = $true } }
+    $d[[string]$key] = $true
+    if ($d.Count -gt 200) {
+        $keep = @($d.Keys | Select-Object -Last 100)
+        $nd = @{}; foreach ($k in $keep) { $nd[$k] = $true }
+        $d = $nd
+    }
+    Save-Json $script:RepeatFp $d
+}
+
 function Get-ToolInterp {
     # parity _tool_interp py: bundle portable -> .venv -> he thong
     foreach ($c in @((Join-Path $WorkDir "python\python.exe"),
@@ -2444,7 +2549,8 @@ try {
                     if ($live.Count -eq 1) {
                         $rid = [string]$live[0][0]; $rec = $live[0][1]; $kind = $live[0][2]
                         $ut = $utext0; if ($ut.Length -gt 4000) { $ut = $ut.Substring(0,4000) }
-                        Push-Event ([ordered]@{ t = "user_msg"; text = $ut })
+                        Push-Event ([ordered]@{ t = "user_msg"; text = $ut
+                                    ts = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() })
                         # Chỉ nhận option kind allow* — KHÔNG fallback
                         # opts[0] (có thể là nút TỪ CHỐI — parity .py).
                         $pick = $null
@@ -2510,7 +2616,8 @@ try {
                         # (parity user_msg bên .py). Cắt 4000 như .py.
                         $utext = [string]$body.text
                         if ($utext.Length -gt 4000) { $utext = $utext.Substring(0,4000) }
-                        $um = [ordered]@{ t = "user_msg"; text = $utext }
+                        $um = [ordered]@{ t = "user_msg"; text = $utext
+                            ts = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() }
                         if ($script:TaskSource -ne "user") { $um.source = $script:TaskSource }
                         Push-Event $um
                         Invoke-CkptBegin $script:RunId   # trust-harness
@@ -2775,6 +2882,27 @@ try {
                     }
                 }
                 Send-Json $ctx @{ ok = $true; skills = $sk }
+            }
+            elseif ($ctx.Request.HttpMethod -eq "GET" -and $path -eq "/api/repeat-suggest") {
+                # parity _g_repeat_suggest — top việc lặp → chip
+                # "Lưu thành công cụ" trên portal. Đếm lazy, không IO
+                # nóng (ps1 đếm trên EventStore RAM — xem Get-RepeatStats).
+                Send-Json $ctx @{ suggest = @(Get-RepeatStats) }
+            }
+            elseif ($ctx.Request.HttpMethod -eq "POST" -and $path -eq "/api/repeat-dismiss") {
+                # parity _h_repeat_dismiss — "Để sau" → key vào
+                # .logs\repeat-dismissed.json. OPEN_OK: chỉ ghi file
+                # trong .logs, không đụng file người dùng.
+                $reader = New-Object System.IO.StreamReader($ctx.Request.InputStream, [System.Text.Encoding]::UTF8)
+                $body = $reader.ReadToEnd() | ConvertFrom-Json
+                $key = [string]$body.key
+                if ($key.Length -gt 200) { $key = $key.Substring(0,200) }
+                if (-not $key) {
+                    Send-Json $ctx @{ err = "thiếu key" } 400
+                } else {
+                    Invoke-RepeatDismiss $key
+                    Send-Json $ctx @{ ok = $true }
+                }
             }
             elseif ($ctx.Request.HttpMethod -eq "GET" -and $path -eq "/api/doctor") {
                 # parity _g_doctor — checklist nằm trong tools/doctor.py
@@ -3588,10 +3716,10 @@ try {
                 # "err" CỐ Ý không nằm đây: Push-Event(err) clear hết
                 # PermPending + mark lượt done — giết card đang mở.
                 if ($t -in @("inj_suspect","perm:auto","env_scrub",
-                             "loop_detected","warn")) {
+                             "loop_detected","warn","wf_run")) {
                     # parity .py — giữ đủ field để beacon/dashboard đọc
                     $ev = [ordered]@{ t = $t }
-                    foreach ($k in @("action","patterns","dropped","title","pattern","msg","kind","tab")) {
+                    foreach ($k in @("action","patterns","dropped","title","pattern","msg","kind","tab","wf")) {
                         if ($null -ne $body.$k) { $ev[$k] = $body.$k }
                     }
                     # ph-06 — event nội bộ luôn mang source

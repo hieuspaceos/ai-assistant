@@ -56,6 +56,7 @@ OPEN_OK = {
     "/api/habit/fail":       "đếm fail + retire habit trong workspace/ — giảm độ tin công thức, fail-safe",
     "/api/fs-op":            "macro không-tốn-não: write/move/delete siết trong perm_allows_write + path_sensitive + deny-entry (realpath trước so); delete → workspace/.trash hoàn tác được; tool op chỉ chạy tools/*.py whitelist + brain-deny + argv metachar + scrub_env — quyền ngang file-write não đã có trong vùng được cấp; mọi op ghi audit",
     "/api/undo":             "hoàn tác = ghi lại file trong cùng vùng não đã có quyền ghi (workspace + read-write grants) — quyền ngang file-write; file tạo-mới → .trash không xoá hẳn; used-flag + 409 khi lượt đang chạy chặn trả đè",
+    "/api/repeat-dismiss":   "no-llm-macro ph-02: ghi key vào .logs/repeat-dismissed.json — file log nội bộ (agent vốn ghi được .logs), cap 200 entry, key sanitize ≤200 chars; không đụng file người dùng, không đổi quyền",
 }
 
 fail = False

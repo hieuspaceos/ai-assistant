@@ -117,6 +117,9 @@ const I18N = {
     wfTitle: 'Quy trình',
     wfRun: 'Chạy',
     wfRunning: 'Đang chạy…',
+    sgMsg: 'việc "{sample}" bạn đã làm {n} lần rồi — lưu thành công cụ cho nhanh?',
+    sgSave: 'Lưu thành công cụ',
+    sgLater: 'Để sau',
     wfCheckTitle: 'kiểm kết quả',
     wfAllOk: 'Tất cả đúng ✓',
     wfHasIssue: 'Có vấn đề',
@@ -236,6 +239,9 @@ const I18N = {
     wfTitle: 'Workflows',
     wfRun: 'Run',
     wfRunning: 'Running…',
+    sgMsg: 'you\'ve done "{sample}" {n} times — save it as a tool?',
+    sgSave: 'Save as tool',
+    sgLater: 'Later',
     wfCheckTitle: 'check the result',
     wfAllOk: 'All correct ✓',
     wfHasIssue: 'There\'s a problem',
@@ -332,8 +338,77 @@ async function renderWelcome() {
   } else {
     hint.innerHTML = t('hintReady');
   }
+  renderSuggest();          // chip "lưu thành công cụ" — tự throttle
 }
 function cfgSig() { return (window.AbortSignal && AbortSignal.timeout) ? AbortSignal.timeout(2500) : undefined; }
+
+/* ---- repeat-suggest (no-llm-macro ph-02) ----
+   Việc lặp ≥3 lần → chip "Lưu thành công cụ" trên welcome. Gọi lúc
+   boot + sau mỗi done; throttle 5 phút là đủ. */
+
+let sgLastFetch = 0;
+async function renderSuggest(force) {
+  const box = $('#suggest');
+  if (!box) return;
+  const now = Date.now();
+  if (!force && now - sgLastFetch < 5 * 60 * 1000) return;
+  sgLastFetch = now;
+  let items = [];
+  try {
+    const r = await bfetch(BRIDGE_URL + '/api/repeat-suggest',
+                           { signal: cfgSig() });
+    const d = await r.json();
+    items = d.suggest || [];
+  } catch { box.hidden = true; return; }
+  box.innerHTML = '';
+  if (!items.length) { box.hidden = true; return; }
+  items.forEach(s => {
+    const chip = document.createElement('div');
+    chip.className = 'sg-chip';
+    const msg = document.createElement('span');
+    msg.className = 'sg-msg';
+    msg.textContent = '💡 ' + t('sgMsg')
+      .replace('{sample}', s.sample_prompt || s.key)
+      .replace('{n}', s.count);
+    const save = document.createElement('button');
+    save.className = 'sg-save';
+    save.textContent = t('sgSave');
+    save.onclick = () => suggestSave(s);
+    const later = document.createElement('button');
+    later.className = 'sg-later';
+    later.textContent = t('sgLater');
+    later.onclick = () => suggestDismiss(s, chip);
+    chip.appendChild(msg); chip.appendChild(save); chip.appendChild(later);
+    box.appendChild(chip);
+  });
+  box.hidden = false;
+}
+
+async function suggestSave(s) {
+  // Nhờ não gói việc thành công cụ — kênh prompt y hệt gõ tay, não
+  // theo skill /tao-cong-cu (vi) / /create-tool (en) sẵn có.
+  const isVi = (LANG || 'vi') === 'vi';
+  const text = isVi
+    ? 'Dùng /tao-cong-cu gói việc này thành công cụ: ' + s.sample_prompt
+    : 'Use /create-tool to package this task as a tool: ' + s.sample_prompt;
+  try {
+    const r = await bfetch(BRIDGE_URL + '/api/prompt', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({text})});
+    if (r.ok) { suggestDismiss(s, null); switchTab('chat'); }
+  } catch { /* bridge chết — chip vẫn còn, lần sau gợi lại */ }
+}
+
+async function suggestDismiss(s, chip) {
+  if (chip) chip.remove();
+  const box = $('#suggest');
+  if (box && !box.children.length) box.hidden = true;
+  try {
+    await bfetch(BRIDGE_URL + '/api/repeat-dismiss', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({key: s.key})});
+  } catch {}
+}
 
 function renderLessonList() {
   const box = $('#lessons');
@@ -1694,6 +1769,13 @@ async function runWorkflow() {
   const inputs = {};
   document.querySelectorAll('#wf-inputs input')
     .forEach(i => { inputs[i.dataset.k] = i.value.trim(); });
+  // no-llm-macro ph-02: đếm workflow theo workflow_id — event nội bộ,
+  // fire-and-forget (mất thì chỉ đếm chậm hơn, không sao).
+  bfetch(BRIDGE_URL + '/api/emit-event', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({t: 'wf_run', wf: wf.id,
+                          title: loc(wf.title) || wf.id,
+                          source: 'portal'})}).catch(() => {});
   if ((wf.steps || []).length) {          // macro no-LLM (ph-01)
     $('#wf-overlay').hidden = true;
     switchTab('chat');
@@ -1833,7 +1915,7 @@ async function wfWaitDone() {
         BRIDGE_URL + '/api/poll?since=' + after)).json();
       after = (d.next != null) ? d.next : after;
       for (const ev of (d.events || [])) {
-        if (ev.t === 'done') return {ok: true};
+        if (ev.t === 'done') { renderSuggest(); return {ok: true}; }
         if (ev.t === 'err') return {ok: false, err: ev.msg || 'não báo lỗi'};
       }
     } catch { /* poll lỗi → vòng sau thử tiếp */ }
@@ -1875,6 +1957,7 @@ async function finishWf() {
   const run = wfWatch;
   stopWfWatch();
   if (!run) return;
+  renderSuggest(true);     // done → cập nhật chip việc-lặp
   const ver = await runWfVerify(run.wf, run.inputs).catch(() => null);
   showWfChecklist(run.wf, ver, run.inputs);
 }

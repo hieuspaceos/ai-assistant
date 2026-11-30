@@ -34,6 +34,7 @@ python3 tests/test-habit.py          # /api/habit save/fail → retired
 python3 tests/test-fs-op.py          # /api/fs-op vùng ghi + trash + tool whitelist
 python3 tests/test-consent-chain.py  # hash-chain consents.jsonl + audit_verify + head
 python3 tests/test-checkpoint.py     # checkpoint/undo trust-harness ph-01 (unit, workspace giả)
+python3 tests/test-repeat-suggest.py # chip "lưu thành công cụ" no-llm-macro ph-02 (unit, history giả)
 python3 tests/test-permissions-schema.py  # deny + special-path + forward-compat
 python3 tests/test-plan-status.py    # plans/status.json ↔ INDEX.md không lệch
 python3 tests/test-trust-tier.py     # pack trust.tier + managed_only + origins
