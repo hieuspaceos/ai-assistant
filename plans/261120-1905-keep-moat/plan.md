@@ -1,7 +1,7 @@
 ---
 title: "Giữ chân & moat: chat history + skill bank hai chiều + publish skills.sh"
 description: "Sau khi ship được (261120-1900-ship-learner), đợt này làm trợ lý 'đáng quay lại': không mất lịch sử chat khi restart, kho công thức cộng đồng chảy hai chiều (gom về + phát ra), và skill pack được publish lên registry Agent Skills để vừa marketing vừa chống lock-in"
-status: pending
+status: in_progress
 priority: P2
 effort: M
 branch: main
@@ -47,8 +47,8 @@ Ba mảnh:
 | # | Phase | Nội dung | Trạng thái |
 |---|-------|----------|------------|
 | 1 | Chat history | JSONL persist + replay + rotate + skip perm events | ✅ DONE — đã ship trong `chat-bridge.py` (`chat-history.jsonl` + `replay_history()` + `cleared` marker; audit 27-11 xác nhận). [phase-01](./phase-01-chat-history.md) |
-| 2 | Skill bank pull | pack `community/` bundle vào troly + merge trong `/api/setup` + skill `gom-skill` ghi vào đúng chỗ | [phase-02](./phase-02-skill-bank-pull.md) |
-| 3 | Publish skills.sh | verify spec + repo public + submit registry | [phase-03](./phase-03-skills-sh.md) |
+| 2 | Skill bank pull | pack `community/` bundle vào troly + merge trong `/api/setup` + skill `gom-skill` ghi vào đúng chỗ | ✅ DONE 30-11 — `community/` + `_merge_community_pack` (py+ps1) + `/api/skills-sync` + test-packs 3-pack + docs |
+| 3 | Publish skills.sh | verify spec + repo public + submit registry | 🔶 phần repo-local DONE 30-11 (spec check `a-z0-9-`≤64 trong test-packs + `tools/export-skills.sh`); repo public + submit registry = việc ops cần chủ làm |
 
 ## Rủi ro chính
 

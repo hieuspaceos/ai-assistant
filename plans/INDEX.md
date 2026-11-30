@@ -50,7 +50,7 @@ Vá consent + guard trước khi mọi tính năng khác đặt lên nó.
 - [~] **`261127-1500-silent-worker`** — spike 00 trước → go/no-go.
 - [ ] **`261120-1500-relay-mobile`** — điều khiển từ điện thoại;
   cần VPS + sửa bridge-token/chat.html.
-- [ ] **`261120-1905-keep-moat` ph-02/03** — skill bank hai chiều +
+- [~] **`261120-1905-keep-moat` ph-02/03** — skill bank hai chiều +
   registry (sau consent-learns 04 để gán `origin`).
 
 ## Chờ owner / chờ điều kiện

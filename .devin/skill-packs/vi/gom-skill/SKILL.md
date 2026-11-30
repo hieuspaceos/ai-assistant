@@ -33,8 +33,13 @@ Skill hay sinh ra trên máy học viên nằm trong `.devin/skills/<tên>/`.
    ```
 4. Báo đường dẫn file nén + hướng dẫn gửi: *"gửi file này cho người quản
    kho (mình không tự gửi)"*.
-5. Người quản kho: giải nén vào `.devin/skill-packs/<vi|en>/` → các
-   learner cài lại qua `/api/setup` hoặc copy sang `.devin/skills/`.
+5. Người quản kho review (không secret, không lệnh phá hoại, đúng
+   format SKILL.md, `name` trùng folder + `a-z0-9-` ≤64 + không trùng
+   tên pack vi/en — trùng thì đổi tên khi curate) rồi cho vào
+   `.devin/skill-packs/community/<tên>/`. Skill cộng đồng tới máy học
+   viên: lần đầu qua `/api/setup`, bổ sung sau update release qua
+   `POST /api/skills-sync` — cả hai chỉ THÊM, không đè skill tự tạo.
+   Recipes cộng đồng ghi trong `skill-packs/recipes/community.json`.
 
 ## Mode gói BOT — "chia sẻ cả trợ lý"
 

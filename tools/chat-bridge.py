@@ -2639,6 +2639,41 @@ def confirm_bot_bundle(sid):
     finally:
         shutil.rmtree(st["dir"], ignore_errors=True)
 
+
+def _merge_community_pack():
+    """Merge `.devin/skill-packs/community/` vào .devin/skills/ — CHỈ
+    THÊM, không đè (skill học viên tự tạo giữ nguyên). Recipes cộng đồng
+    (`recipes/community.json`) append vào manifest theo command chưa có.
+    Idempotent — gọi lại sau update release để nhận skill mới curate.
+    Trả số skill vừa thêm."""
+    com = os.path.join(SKILL_PACKS, "community")
+    if not os.path.isdir(com):
+        return 0
+    added = 0
+    for name in sorted(os.listdir(com)):
+        src = os.path.join(com, name)
+        dst = os.path.join(SKILLS_DIR, name)
+        if os.path.isdir(src) and not os.path.exists(dst):
+            shutil.copytree(src, dst)
+            added += 1
+    rec = load_json(os.path.join(SKILL_PACKS, "recipes",
+                                 "community.json"), {})
+    if rec.get("recipes"):
+        mf = os.path.join(MC_DIR, "manifest.json")
+        try:
+            m = json.load(open(mf, encoding="utf-8"))
+            have = {r.get("command") for r in m.get("recipes", [])}
+            new = [r for r in rec["recipes"]
+                   if r.get("command") not in have]
+            if new:
+                m.setdefault("recipes", [])
+                m["recipes"] += new
+                save_json(mf, m)
+        except Exception:
+            pass
+    return added
+
+
 class Handler(BaseHTTPRequestHandler):
     def setup(self):
         super().setup()
@@ -2742,6 +2777,7 @@ class Handler(BaseHTTPRequestHandler):
         "/api/support-bundle":"_h_support_bundle",
         "/api/undo":          "_h_undo",
         "/api/repeat-dismiss":"_h_repeat_dismiss",
+        "/api/skills-sync":   "_h_skills_sync",
     }
 
     def do_GET(self):
@@ -3543,6 +3579,11 @@ class Handler(BaseHTTPRequestHandler):
         _repeat_dismiss(key)
         self._json({"ok": True})
 
+    def _h_skills_sync(self, data):
+        # Nạp skill cộng đồng mới sau update release — chỉ thêm, không
+        # đè; nguồn = pack trong bản cài đã qua verify ed25519.
+        self._json({"ok": True, "added": _merge_community_pack()})
+
     def _h_cancel(self, data):
         # Nút "Dừng" trong chat: não đang chạy lượt → notification
         # session/cancel chuẩn ACP (không id). Không có lượt → ok
@@ -4318,6 +4359,8 @@ class Handler(BaseHTTPRequestHandler):
                         dst = os.path.join(SKILLS_DIR, n)
                         if os.path.isdir(src) and not os.path.exists(dst):
                             shutil.copytree(src, dst)
+            # pack cộng đồng merge thêm theo cùng luật "không đè"
+            _merge_community_pack()
         # Setup đã chạy rồi (config có language) mà bị gọi lại → agent
         # có thể đang cố đè skills/config — qua card xác nhận. Máy FLEET
         # (có .devin/fleet.json — bộ cài cty provision sẵn) thì LUÔN

@@ -1984,6 +1984,40 @@ function Enable-Bot($bot) {
 function Disable-Bot {
     try { Remove-Item $BotMdFp -Force -ErrorAction Stop } catch {}
 }
+function Merge-CommunityPack {
+    # parity _merge_community_pack: merge skill-packs\community vào
+    # .devin\skills — CHỈ THÊM, không đè skill tự tạo; recipes cộng đồng
+    # append vào manifest theo command chưa có. Idempotent. Trả số thêm.
+    $com = Join-Path $SkillPacks "community"
+    if (-not (Test-Path $com -PathType Container)) { return 0 }
+    $added = 0
+    foreach ($d in @(Get-ChildItem $com -Directory)) {
+        $dst = Join-Path $SkillsDir $d.Name
+        if (-not (Test-Path $dst)) {
+            Copy-Item $d.FullName $dst -Recurse; $added++
+        }
+    }
+    $rec = Load-Json (Join-Path $SkillPacks "recipes\community.json") @{}
+    if ($rec -and $rec.recipes) {
+        $mf = Join-Path $McDir "manifest.json"
+        try {
+            $mh = Copy-Props (Load-Json $mf @{})
+            $have = @{}
+            foreach ($r0 in @($mh["recipes"])) {
+                $rh = Copy-Props $r0
+                if ($rh["command"]) { $have[[string]$rh["command"]] = $true }
+            }
+            $new = @($rec.recipes | Where-Object {
+                $_.command -and -not $have.ContainsKey([string]$_.command) })
+            if ($new.Count -gt 0) {
+                $cur = @(); if ($mh["recipes"]) { $cur = @($mh["recipes"]) }
+                $mh["recipes"] = $cur + $new
+                Save-Json $mf $mh
+            }
+        } catch {}
+    }
+    return $added
+}
 function Stage-BotBundle($b64) {
     # parity stage_bot_bundle: bung zip base64 vào temp → @{preview}/@{err}.
     # Chỉ nhận bot.json / README.txt / skills/<tên>/... — chống zip-slip.
@@ -2904,6 +2938,11 @@ try {
                     Send-Json $ctx @{ ok = $true }
                 }
             }
+            elseif ($ctx.Request.HttpMethod -eq "POST" -and $path -eq "/api/skills-sync") {
+                # parity _h_skills_sync — nạp skill cộng đồng mới sau
+                # update release; chỉ thêm, không đè.
+                Send-Json $ctx @{ ok = $true; added = Merge-CommunityPack }
+            }
             elseif ($ctx.Request.HttpMethod -eq "GET" -and $path -eq "/api/doctor") {
                 # parity _g_doctor — checklist nằm trong tools/doctor.py
                 # (logic một chỗ, ps1 gọi qua subprocess). Lang theo
@@ -3671,6 +3710,8 @@ try {
                                 }
                             }
                         }
+                        # pack cộng đồng merge thêm theo cùng luật "không đè"
+                        Merge-CommunityPack | Out-Null
                     }.GetNewClosure()
                     # Setup đã chạy rồi (config có language) mà bị gọi lại → agent
                     # có thể đang cố đè skills/config — qua card xác nhận. Lần đầu

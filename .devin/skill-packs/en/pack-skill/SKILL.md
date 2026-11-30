@@ -12,7 +12,7 @@ allowed-tools:
 
 Useful skills born on a learner's machine live in `.devin/skills/<name>/`.
 To reach the shared bank: zip them up → the learner sends the file to the
-bank keeper (mail/Zalo) → keeper merges into `.devin/skill-packs/<lang>/`.
+bank keeper (mail/Zalo) → keeper merges into `.devin/skill-packs/community/`.
 
 ## Steps
 
@@ -32,8 +32,13 @@ bank keeper (mail/Zalo) → keeper merges into `.devin/skill-packs/<lang>/`.
    ```
 4. Report the zip path + how to send: *"send this file to the bank
    keeper (I won't send it myself)"*.
-5. Bank keeper: unzip into `.devin/skill-packs/<vi|en>/` → learners
-   reinstall via `/api/setup` or copy to `.devin/skills/`.
+5. Bank keeper reviews (no secrets, no destructive commands, valid
+   SKILL.md format, `name` == folder + `a-z0-9-` ≤64 + no name clash
+   with the vi/en packs — rename while curating) then drops it into
+   `.devin/skill-packs/community/<name>/`. Community skills reach
+   learners: first time via `/api/setup`, top-ups after a release via
+   `POST /api/skills-sync` — both only ADD, never overwrite self-made
+   skills. Community recipes live in `skill-packs/recipes/community.json`.
 
 ## Bot mode — "share the whole assistant"
 

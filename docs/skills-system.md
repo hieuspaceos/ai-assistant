@@ -7,10 +7,13 @@ việc lặp lại. Không có skill agent vẫn làm được — có skill th�
 ## Vị trí và vòng đời
 
 ```
-.devin/skill-packs/vi/   21 skill tiếng Việt   (kho mẫu)
-.devin/skill-packs/en/   21 skill English      (kho mẫu)
-.devin/skill-packs/recipes/<lang>.json   recipes sidebar theo ngôn ngữ
-        │ onboarding (/api/setup) copy đúng pack theo config.language
+.devin/skill-packs/vi/         21 skill tiếng Việt   (kho mẫu)
+.devin/skill-packs/en/         21 skill English      (kho mẫu)
+.devin/skill-packs/community/  skill cộng đồng đã curate (không theo ngôn ngữ)
+.devin/skill-packs/recipes/<lang>.json + community.json   recipes sidebar
+        │ onboarding (/api/setup) copy pack ngôn ngữ + merge community
+        │ POST /api/skills-sync: nạp bổ sung community sau update release
+        │   — cả hai CHỈ THÊM, không đè skill học viên tự tạo
         │        + ghi recipes vào manifest.json
         ▼
 .devin/skills/<tên>/SKILL.md   ← skill ACTIVE, agent đọc thư mục này
@@ -25,8 +28,14 @@ việc lặp lại. Không có skill agent vẫn làm được — có skill th�
   vì lỗi này. `tests/test-packs.py` kiểm tự động.
 - Skill mới do agent tự viết khi học viên lặp một lời nhờ nhiều lần —
   đặt thẳng vào `.devin/skills/`, không cần đăng ký thêm.
-- `/gom-skill` (`pack-skill` en) nén skill tự sinh để chia sẻ cho người
-  khác cài vào `skill-packs` của họ.
+- `/gom-skill` (`pack-skill` en) nén skill tự sinh gửi người quản kho →
+  sau review vào `skill-packs/community/` → release sau phát lại cho mọi
+  máy (vòng hai chiều của skill bank). Luật curate trong
+  `skill-packs/community/README.md`.
+- **Publish ra ngoài**: `tools/export-skills.sh` bung `skill-packs/` +
+  README + LICENSE ra repo public `troly-skills` (một chiều, source of
+  truth = repo này) để list lên registry Agent Skills (skills.sh) —
+  `test-packs.py` kiểm `name`/`description` khớp spec AAIF.
 
 ## Provenance — skill từ đâu tới (`skill-origins.json`)
 

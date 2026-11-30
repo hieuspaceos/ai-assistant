@@ -17,6 +17,7 @@ SKILLS = os.path.join(ROOT, ".devin", "skills")
 PACKS = os.path.join(ROOT, ".devin", "skill-packs")
 PACK_VI = os.path.join(PACKS, "vi")
 PACK_EN = os.path.join(PACKS, "en")
+PACK_COM = os.path.join(PACKS, "community")
 MANIFEST = os.path.join(ROOT, "workspace", "manifest.json")
 
 # skill vi -> skill en: ánh xạ TƯỜNG MINH (tên lệnh theo ngôn ngữ).
@@ -53,18 +54,30 @@ def check_frontmatter(base, tag):
         m = re.search(r"^name:\s*(\S+)", head, re.M)
         check(m and m.group(1) == d,
               f"{tag}/{d}: name frontmatter != tên folder")
+        # spec Agent Skills: name charset a-z0-9-, ≤64 (ph-03 skills.sh)
+        check(m and re.fullmatch(r"[a-z0-9-]{1,64}", m.group(1)),
+              f"{tag}/{d}: name không hợp spec a-z0-9- ≤64")
         check(re.search(r"^description:\s*\S", head, re.M) is not None,
               f"{tag}/{d}: thiếu description")
 
 check_frontmatter(SKILLS, "skills")
 check_frontmatter(PACK_VI, "pack-vi")
 check_frontmatter(PACK_EN, "pack-en")
+check_frontmatter(PACK_COM, "pack-community")
+
+# 1b. Community phải né namespace của vi+en (3 pack cùng sống trong
+# .devin/skills/; vi↔en được phép trùng — map VI_TO_EN xử lý)
+_lang = skill_dirs(PACK_VI) | skill_dirs(PACK_EN)
+for d in sorted(skill_dirs(PACK_COM) & _lang):
+    fails.append(f"skill community '{d}' đụng namespace pack ngôn ngữ")
 
 # 2. Skill active (hoặc được recipes nhắc) → phải có trong pack vi
+#    (community được miễn — skill cộng đồng merge vào active là đúng)
 active = skill_dirs(SKILLS)
 vi = skill_dirs(PACK_VI)
 en = skill_dirs(PACK_EN)
-for s in sorted(active - vi):
+com = skill_dirs(PACK_COM)
+for s in sorted(active - vi - com):
     fails.append(f"skill active '{s}' thiếu trong skill-packs/vi "
                  f"→ bản đóng gói sẽ không có")
 
