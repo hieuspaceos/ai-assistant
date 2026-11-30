@@ -44,6 +44,7 @@ STR = {
         "brain_json_fix": "brain.json lỗi {detail} — xoá nội dung lỗi hoặc đổi não trong Cài đặt",
         "chain_ok": "Nhật ký duyệt (consents.jsonl) nguyên vẹn",
         "chain_fix": "nhật ký duyệt có dấu hiệu bị sửa {detail} — kiểm tra ai đã đụng file .logs/consents.jsonl",
+        "chain_trunc": "(đuôi file bị cắt)",
     },
     "en": {
         "portal_ok": "Course portal is up (localhost:8080)",
@@ -66,6 +67,7 @@ STR = {
         "brain_json_fix": "brain.json broken {detail} — remove the bad content or switch brain in Settings",
         "chain_ok": "Consent ledger (consents.jsonl) is intact",
         "chain_fix": "consent ledger shows tampering {detail} — check who touched .logs/consents.jsonl",
+        "chain_trunc": "(file tail was cut)",
     },
 }
 
@@ -220,15 +222,17 @@ def run_checks(root=DEFAULT_ROOT, lang="vi"):
     cfp = os.path.join(root, ".logs", "consents.jsonl")
     if os.path.isfile(cfp):
         try:
-            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-            import audit_verify as _av
+            _td = os.path.dirname(os.path.abspath(__file__))
+            if _td not in sys.path:
+                sys.path.insert(0, _td)   # run_checks chạy lặp lại —
+            import audit_verify as _av    # đừng insert trùng
             r = _av.verify(cfp)
             if r["breaks"]:
                 add("consent_chain", False, t["chain_ok"],
                     t["chain_fix"].format(detail="(" + r["breaks"][0] + ")"))
             elif r["truncated"]:
                 add("consent_chain", False, t["chain_ok"],
-                    t["chain_fix"].format(detail="(đuôi file bị cắt)"))
+                    t["chain_fix"].format(detail=t["chain_trunc"]))
             else:
                 add("consent_chain", True, t["chain_ok"])
         except Exception as e:

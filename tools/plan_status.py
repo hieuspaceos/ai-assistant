@@ -13,10 +13,12 @@ Lệnh:
   --check                                           so INDEX.md, báo lệch
   (không arg)                                       in bảng ngắn
 
-Luật so khớp INDEX: mỗi dòng `- [x]`/`- [~]`/`- [ ]`/`[~O]` có chứa
-id `NNNNNN-NNNN-xxx` được gom về plan đó; plan còn dòng không-x nào
-thì expected = trạng thái đó (phase-lẻ gom về plan cha), chỉ toàn
-`[x]` mới là done.
+Luật so khớp INDEX: mỗi dòng `- [x]`/`- [~]`/`- [ ]`/`[~O]` gom về
+plan qua full-id `NNNNNN-NNNN-xxx` ĐẦU TIÊN trên dòng (note "sau
+<id-khác>" không tính) hoặc short-name khớp slug folder plan (dòng
+phase-lẻ như `trust-harness` **ph-02**). Plan còn dòng không-x nào
+thì expected = trạng thái đó; chỉ toàn `[x]` mới là done. `blocked`
+không biểu diễn được trong INDEX → không tính là lệch.
 """
 import json, os, re, sys, datetime
 
@@ -46,6 +48,8 @@ def load_entries(fp=STATUS_FP):
                 e = json.loads(ln)
             except ValueError:
                 raise SystemExit(f"status.json dòng {i}: JSON hỏng — {ln[:60]}")
+            if not isinstance(e.get("id"), str) or not e["id"]:
+                raise SystemExit(f"status.json dòng {i}: thiếu id")
             if e.get("status") not in STATUSES:
                 raise SystemExit(
                     f"status.json dòng {i}: status lạ {e.get('status')!r}")
@@ -68,8 +72,14 @@ def plan_folders():
 
 def index_expect():
     """INDEX.md → {id: expected_status}. Dòng không-x thắng [x]:
-    plan còn bất kỳ dòng việc mở nào thì chưa done."""
+    plan còn bất kỳ dòng việc mở nào thì chưa done. Mỗi dòng chỉ lấy
+    full-id ĐẦU TIÊN (id chủ của dòng — note 'sau <id-khác>' không đếm)
+    + short-name nào khớp slug của folder plan (dòng phase-lẻ)."""
     marks = {}
+    slugs = {}  # short-name → full id (dòng phase chỉ ghi `ten-ngan`)
+    for d in plan_folders():
+        slug = re.sub(r"^\d{6}-\d{4}-", "", d)
+        slugs[slug] = d
     if not os.path.exists(INDEX_FP):
         return {}
     with open(INDEX_FP, encoding="utf-8") as f:
@@ -78,7 +88,11 @@ def index_expect():
             if not m:
                 continue
             st = _BOX2STATUS[m.group(1)]
-            for pid in _ID_RE.findall(ln):
+            ids = _ID_RE.findall(ln)[:1] or []
+            ids += [slugs[s] for s in slugs
+                    if re.search(r"(?<![0-9a-z-])" + re.escape(s)
+                                 + r"(?![0-9a-z-])", ln)]
+            for pid in ids:
                 marks.setdefault(pid, set()).add(st)
     expect = {}
     for pid, sts in marks.items():
@@ -125,7 +139,10 @@ def cmd_check():
         e = by_id.get(pid)
         if not e:
             bad.append(f"thiếu entry: {pid} (INDEX={exp})")
-        elif e["status"] != exp:
+        elif e["status"] != exp and not (
+                e["status"] == "blocked" and exp != "done"):
+            # "blocked" không biểu diễn được trong INDEX (không có
+            # checkbox tương đương) → chấp nhận trừ khi INDEX bảo done
             bad.append(f"lệch: {pid} INDEX={exp} status.json={e['status']}")
     for d in sorted(folders):
         if d not in by_id:

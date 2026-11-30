@@ -42,11 +42,16 @@ ps.PLANS = os.path.join(tmp, "plans")
 ps.STATUS_FP = os.path.join(ps.PLANS, "status.json")
 ps.INDEX_FP = os.path.join(ps.PLANS, "INDEX.md")
 try:
-    ps.cmd_set("261120-1500-relay-mobile", "blocked")
+    ps.cmd_set("261120-1500-relay-mobile", "in_progress")
     rc = ps.cmd_check()
     check(rc == 1, "--check báo lệch sau --set (INDEX chưa đổi)")
     ps.cmd_set("261120-1500-relay-mobile", "pending")
     check(ps.cmd_check() == 0, "--check lại sạch sau khi trả status")
+
+    # blocked không biểu diễn được trong INDEX → không tính lệch
+    ps.cmd_set("261120-1500-relay-mobile", "blocked")
+    check(ps.cmd_check() == 0, "--check chấp nhận blocked")
+    ps.cmd_set("261120-1500-relay-mobile", "pending")
 
     # entry mồ côi: folder xoá nhưng entry còn
     shutil.rmtree(os.path.join(ps.PLANS, "261120-1500-relay-mobile"))

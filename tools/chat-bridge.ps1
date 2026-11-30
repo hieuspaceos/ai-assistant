@@ -325,7 +325,8 @@ function Write-ConsentAudit($rid, $action, $summary, $who, $at, $result, $bind, 
         try {
             [IO.File]::WriteAllText("$ConsentFp.head",
                 ([ordered]@{ seq = $row.seq; hash = $h } | ConvertTo-Json -Compress),
-                [Text.Encoding]::UTF8)
+                (New-Object Text.UTF8Encoding($false)))   # KHÔNG BOM —
+                # BOM làm json.load của audit_verify đọc hỏng
         } catch {}
     } catch {}   # audit hỏng không được giết consent flow
 }

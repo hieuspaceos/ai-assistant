@@ -70,7 +70,8 @@ def verify(fp):
     # head file = commit của cả sổ do writer ghi mỗi lần append —
     # file kết thúc sớm hơn head nghĩa là đuôi đã bị cắt.
     try:
-        with open(fp + ".head", encoding="utf-8") as f:
+        with open(fp + ".head", encoding="utf-8-sig") as f:  # sig: chịu
+            # được cả file do writer cũ ghi kèm BOM
             head = json.load(f)
         if isinstance(head.get("seq"), int) and (
                 last_seq is None or last_seq < head["seq"]
