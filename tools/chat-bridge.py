@@ -408,6 +408,35 @@ def _pick_allow(opts):
     return (next((o for o in allows if "once" in kind(o)), None)
             or (allows or opts or [{}])[0]).get("optionId")
 
+def _perm_candidates(tc, title):
+    """Candidates lệnh cho org-rule/exec-allowlist — ưu tiên field LỆNH
+    thật (cmd/command trong rawInput); không có mới dùng title."""
+    raw = tc.get("rawInput")
+    cands = []
+    if isinstance(raw, dict):
+        for k in ("cmd", "command"):
+            if isinstance(raw.get(k), str) and raw[k].strip():
+                cands.append(raw[k])
+    return cands or [title]
+
+_org_rules_errs_seen = set()
+
+def _org_rule_match(tc, title):
+    """Org rules (.devin/rules/*.json) so trên candidates — trả rule
+    khớp đầu tiên hoặc None. Đọc file mỗi request (admin sửa rule tác
+    dụng ngay, y exec-allowlist); lỗi self-test báo một lần/boot qua
+    event warn — không spam mỗi card."""
+    from cmd_deny import load_org_rules, org_rule_match
+    rules, errs = load_org_rules(os.path.join(os.path.abspath(CWD),
+                                              ".devin"))
+    for e in errs:
+        if e not in _org_rules_errs_seen:
+            _org_rules_errs_seen.add(e)
+            broadcast({"t": "warn", "msg": f"luật công ty lỗi: {e}"})
+    if not rules:
+        return None
+    return org_rule_match(rules, _perm_candidates(tc, title))
+
 def _allow_match(tc, title):
     """Exec allowlist: trích candidates từ toolCall (title + các field
     text thường mang lệnh trong rawInput) rồi glob-match với patterns
@@ -422,15 +451,7 @@ def _allow_match(tc, title):
     # ("ls *") vào đó mà toolCall thật làm việc khác thì auto-duyệt bừa.
     # Không có field lệnh mới dùng title (vẫn do não tự mô tả — tin bằng
     # "lời khai" của não, không tin hơn được).
-    raw = tc.get("rawInput")
-    cands = []
-    if isinstance(raw, dict):
-        for k in ("cmd", "command"):
-            if isinstance(raw.get(k), str) and raw[k].strip():
-                cands.append(raw[k])
-    if not cands:
-        cands = [title]
-    for c in cands:
+    for c in _perm_candidates(tc, title):
         m = exec_allowed(c, pats)
         if m is not None:
             return m
@@ -1128,12 +1149,28 @@ class Acp:
             # tiêu đề Lan đọc hiểu — não khai chung chung thì tự tả từ
             # kind + file/lệnh đích (F-008: duyệt mù "một việc" là không)
             title = _perm_title(tc)
+            # Org rules (.devin/rules/*.json) — luật công ty đứng TRƯỚC
+            # mọi đường tắt (precedence quy tắc 4 INDEX): deny → trả lỗi
+            # cho não + event perm:deny; ask → ép card kèm why, exec-
+            # allowlist không được nhảy qua.
+            org_hit = _org_rule_match(tc, title)
+            if org_hit and org_hit["action"] == "deny":
+                broadcast({"t": "perm:deny", "title": title,
+                           "why": org_hit["why"], "rule": org_hit["id"]})
+                try:
+                    self.send({"jsonrpc": "2.0", "id": m["id"],
+                               "error": {"code": -32602,
+                                         "message": "bị luật công ty "
+                                         "cấm: " + org_hit["why"][:160]}})
+                except Exception:
+                    pass
+                return
             # exec allowlist (content-guard ph-3): lệnh khớp glob trong
             # .devin/exec-allowlist.json → auto-duyệt, KHÔNG hiện card.
             # Đây là ask=on-miss của GoClaw: giảm consent fatigue khi
             # deploy cty — gate vẫn chặn mọi lệnh NGOÀI list như cũ.
             # Candidates: title + text trong rawInput (cmd/command/input)
-            matched = _allow_match(tc, title)
+            matched = None if org_hit else _allow_match(tc, title)
             if matched is not None:
                 pick = _pick_allow(opts)
                 broadcast({"t": "perm:auto", "title": title,
@@ -1190,8 +1227,11 @@ class Acp:
                 return
             # native=True (macOS): nút Đồng ý chỉ ở hộp thoại hệ điều hành —
             # não cầm token + tự khai id nên Origin thuần vẫn forge được
-            broadcast({"t": "perm", "id": m["id"], "title": title,
-                       "options": opts, "native": NATIVE_GATE})
+            ev_perm = {"t": "perm", "id": m["id"], "title": title,
+                       "options": opts, "native": NATIVE_GATE}
+            if org_hit:     # rule "ask": card hiện lý do của luật cty
+                ev_perm["why"] = org_hit["why"]
+            broadcast(ev_perm)
             if NATIVE_GATE:
                 threading.Thread(target=_perm_native_confirm,
                                  args=(m["id"],), daemon=True).start()

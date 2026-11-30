@@ -112,3 +112,111 @@ def pattern_cmd_denied(pat_tok):
     if brain_cmd_denied(re.sub(r"[\d.]", "", plain)):
         return True
     return any(fnmatch.fnmatchcase(n, t) for n in BRAIN_CMD_DENY)
+
+
+# ---------- org rules — luật công ty chạy được (.devin/rules/*.json) ----------
+#
+# rules.local.md là prose cho não ĐỌC — não vẫn có thể phớt lờ. File
+# .devin/rules/*.json là luật BRIDGE ép: so trên lệnh thật trước mọi
+# đường tắt (precedence: org-deny → standing → task_grants →
+# exec-allowlist → card — quy tắc 4 trong plans/INDEX.md).
+#
+# Schema mỗi file: {"rules": [{...}, ...]}, mỗi rule:
+#   id        — tên ngắn để log/audit ("no-rm-home")
+#   glob      — pattern lệnh (fnmatch); khớp lệnh đúng hoặc lệnh + đuôi
+#               ("rm -rf ~" khớp "rm -rf ~" và "rm -rf ~/x")
+#   action    — "deny" (chặn luôn, trả lỗi cho não + event perm:deny)
+#               hoặc "ask" (ép hiện card kèm why — exec-allowlist không
+#               được auto-duyệt qua rule này). Mặc định "deny".
+#   why       — BẮT BUỘC: câu ELI10 hiện trong card/log khi rule bắn —
+#               người không đọc được lệnh vẫn hiểu vì sao bị chặn/hỏi
+#               (học Codex execpolicy: rule không justification thì card
+#               phải tự sinh chữ → mơ hồ).
+#   match     — optional: ví dụ lệnh PHẢI khớp (unit-test của rule)
+#   not_match — optional: ví dụ lệnh KHÔNG được khớp
+#
+# Self-test chạy LÚC LOAD (execpolicy match/not_match): rule fail ví dụ
+# của chính nó → bỏ rule + báo file:lỗi — công ty viết sai pattern biết
+# ngay thay vì đợi vấp thật.
+RULE_ACTIONS = {"deny", "ask"}
+
+
+def rule_match(glob, cmd):
+    """Glob khớp lệnh đã normalize (gộp khoảng trắng). Đuôi "*" ngầm:
+    'rm -rf ~' khớp 'rm -rf ~' và mọi tiếp nối ('rm -rf ~/x',
+    'rm -rf ~ -v') — deny rule cần phủ tiếp nối, không chỉ lệnh đúng."""
+    c = " ".join(str(cmd).split())
+    g = str(glob).strip()
+    return bool(g) and (fnmatch.fnmatchcase(c, g)
+                        or fnmatch.fnmatchcase(c, g + "*"))
+
+
+def _lint_rule(r, fp, idx):
+    """Validate một rule → (rule_chuẩn | None, lỗi | None)."""
+    if not isinstance(r, dict):
+        return None, f"{fp}: rule #{idx} không phải object"
+    rid = str(r.get("id") or f"#{idx}")
+    glob = str(r.get("glob") or r.get("pattern") or "").strip()
+    if not glob:
+        return None, f"{fp}: rule {rid} thiếu glob"
+    action = str(r.get("action") or "deny").lower()
+    if action not in RULE_ACTIONS:
+        return None, f"{fp}: rule {rid} action lạ: {action!r}"
+    why = str(r.get("why") or "").strip()
+    if not why:
+        # justification bắt buộc — card/log không tự sinh được câu giải
+        # thích đúng cho người không đọc được lệnh
+        return None, f"{fp}: rule {rid} thiếu why (lý do hiện cho học viên)"
+    rule = {"id": rid[:60], "glob": glob[:200], "action": action,
+            "why": why[:300]}
+    # self-test: ví dụ khai trong rule chạy qua matcher ngay lúc load
+    for ex in r.get("match") or []:
+        if not rule_match(glob, ex):
+            return None, \
+                f"{fp}: rule {rid} self-test gãy — '{ex}' phải khớp"
+    for ex in r.get("not_match") or []:
+        if rule_match(glob, ex):
+            return None, \
+                f"{fp}: rule {rid} self-test gãy — '{ex}' không được khớp"
+    return rule, None
+
+
+def load_org_rules(devin_dir):
+    """Đọc mọi .devin/rules/*.json → (rules, errors). File lỗi JSON hay
+    rule fail validate/self-test đều không giết bridge — trả errors để
+    caller log/cảnh báo. Caller nên đọc mỗi request (admin sửa rule có
+    tác dụng ngay, y exec-allowlist)."""
+    import json, os
+    rules, errors = [], []
+    d = os.path.join(devin_dir, "rules")
+    try:
+        files = sorted(f for f in os.listdir(d) if f.endswith(".json"))
+    except OSError:
+        return rules, errors
+    for fn in files[:20]:
+        fp = os.path.join(d, fn)
+        try:
+            doc = json.load(open(fp, encoding="utf-8-sig"))
+        except Exception as e:
+            errors.append(f"{fn}: JSON lỗi ({e})")
+            continue
+        raw = doc.get("rules") if isinstance(doc, dict) else None
+        if not isinstance(raw, list):
+            errors.append(f"{fn}: thiếu 'rules' list")
+            continue
+        for i, r in enumerate(raw[:50]):
+            rule, err = _lint_rule(r, fn, i)
+            if err:
+                errors.append(err)
+            else:
+                rules.append(rule)
+    return rules, errors
+
+
+def org_rule_match(rules, candidates):
+    """Trả rule đầu tiên khớp một trong các candidate lệnh, hoặc None."""
+    for r in rules:
+        for c in candidates:
+            if rule_match(r["glob"], c):
+                return r
+    return None

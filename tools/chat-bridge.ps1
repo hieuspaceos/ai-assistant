@@ -864,27 +864,43 @@ function Drain-Queue {
             # kẹp độ dài title do não gửi — phình thì lọt thẳng vào store
             $ttl = if ($tc.title) { [string]$tc.title } else { "Trợ lý muốn làm một việc" }
             if ($ttl.Length -gt 200) { $ttl = $ttl.Substring(0, 200) }
+            # candidates lệnh — parity _perm_candidates: ưu tiên field
+            # LỆNH (cmd/command); text/input chứa văn bản bất kỳ, não đặt
+            # chuỗi hiền vào đó mà toolCall làm việc khác thì auto-duyệt bừa.
+            $cands = @()
+            if ($tc.rawInput) {
+                foreach ($k in @("cmd","command")) {
+                    if ($tc.rawInput.$k -is [string] -and
+                        $tc.rawInput.$k.Trim()) {
+                        $cands += $tc.rawInput.$k
+                    }
+                }
+            }
+            if (-not $cands.Count) { $cands = @($ttl) }
+            # Org rules (.devin\rules\*.json) — luật công ty đứng TRƯỚC
+            # mọi đường tắt (precedence quy tắc 4 INDEX): deny → trả lỗi
+            # cho não + event perm:deny; ask → ép card kèm why, exec-
+            # allowlist không được nhảy qua.
+            $orgHit = Find-OrgRule $cands
+            if ($orgHit -and $orgHit.action -eq "deny") {
+                Push-Event ([ordered]@{ t = "perm:deny"; title = $ttl
+                                        why = $orgHit.why; rule = $orgHit.id })
+                try { Send-Acp ([ordered]@{ jsonrpc = "2.0"; id = $m.id
+                    error = @{ code = -32602
+                               message = "bị luật công ty cấm: " +
+                                   $orgHit.why.Substring(0, [Math]::Min(160, $orgHit.why.Length)) } }) } catch {}
+                continue
+            }
             # exec allowlist (parity content_guard): lệnh khớp glob trong
             # .devin/exec-allowlist.json → auto-duyệt không card. Denylist
-            # metachar lọc pattern độc (file bị sửa tay).
+            # metachar lọc pattern độc (file bị sửa tay). Rule "ask" thì
+            # BỎ QUA allowlist — ép card kèm why.
             $alMatched = $null
+            if (-not $orgHit) {
             try {
                 $alf = Join-Path $WorkDir ".devin\exec-allowlist.json"
                 if (Test-Path $alf) {
                     $alPats = @((Get-Content $alf -Raw | ConvertFrom-Json).patterns)
-                    # parity .py — ưu tiên field LỆNH (cmd/command); text/
-                    # input chứa văn bản bất kỳ, não đặt chuỗi hiền vào
-                    # đó mà toolCall làm việc khác thì auto-duyệt bừa.
-                    $cands = @()
-                    if ($tc.rawInput) {
-                        foreach ($k in @("cmd","command")) {
-                            if ($tc.rawInput.$k -is [string] -and
-                                $tc.rawInput.$k.Trim()) {
-                                $cands += $tc.rawInput.$k
-                            }
-                        }
-                    }
-                    if (-not $cands.Count) { $cands = @($ttl) }
                     foreach ($pat in $alPats) {
                         $pl = ([string]$pat).Trim()
                         if (-not $pl -or $pl.ToLower() -match '[|<>;&`]|(\$\()|sudo|rm |curl|wget|certutil|powershell|bash|python|node |sh |eval') { continue }
@@ -905,6 +921,7 @@ function Drain-Queue {
                     }
                 }
             } catch {}
+            }
             if ($alMatched) {
                 $allow = $null
                 foreach ($o in $opts) {
@@ -928,11 +945,13 @@ function Drain-Queue {
                 options = $optIds
                 ts = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
             }
-            Push-Event ([ordered]@{
+            $evPerm = [ordered]@{
                 t = "perm"; id = $m.id
                 title = $ttl
                 options = $opts
-            })
+            }
+            if ($orgHit) { $evPerm.why = $orgHit.why }   # rule "ask": card hiện lý do luật cty
+            Push-Event $evPerm
             continue
         }
         if ($m.method -ne "session/update") {
@@ -1004,6 +1023,80 @@ function Save-Json($fp, $obj) {
     $tmp = "$fp.tmp"
     [IO.File]::WriteAllText($tmp, $json, [Text.UTF8Encoding]::new($false))
     Move-Item -Force $tmp $fp
+}
+
+# ---------- org rules — parity cmd_deny.py (.devin/rules/*.json) ----------
+# Luật công ty bridge ép, so trên lệnh thật trước mọi đường tắt
+# (precedence quy tắc 4 INDEX). Schema: {"rules":[{id,glob,action,why,
+# match,not_match}]} — why BẮT BUỘC, match/not_match là self-test chạy
+# lúc load (rule fail ví dụ chính nó → bỏ + báo file:lỗi).
+function Test-RuleGlob($glob, $cmd) {
+    $c = ([string]$cmd -replace '\s+', ' ').Trim()
+    $g = ([string]$glob).Trim()
+    return ($g -and ($c -like $g -or $c -like "$g*"))
+}
+function Get-OrgRules {
+    # trả @{rules=@(); errors=@()} — file/rule lỗi không giết bridge
+    $rules = @(); $errors = @()
+    $d = Join-Path $WorkDir ".devin\rules"
+    if (-not (Test-Path $d)) { return @{rules=$rules; errors=$errors} }
+    foreach ($fp in (Get-ChildItem $d -Filter *.json | Sort-Object Name | Select-Object -First 20)) {
+        $doc = $null
+        try { $doc = Get-Content $fp.FullName -Raw -Encoding UTF8 | ConvertFrom-Json } catch {
+            $errors += "$($fp.Name): JSON lỗi"; continue
+        }
+        $raw = $doc.rules
+        if ($null -eq $raw) { $errors += "$($fp.Name): thiếu 'rules' list"; continue }
+        $i = 0
+        foreach ($r in @($raw | Select-Object -First 50)) {
+            $i++
+            $rid = [string]($r.id); if (-not $rid) { $rid = "#$i" }
+            $glob = [string]($r.glob); if (-not $glob) { $glob = [string]($r.pattern) }
+            if (-not $glob) { $errors += "$($fp.Name): rule $rid thiếu glob"; continue }
+            $action = ([string]($r.action)); if (-not $action) { $action = "deny" }
+            $action = $action.ToLower()
+            if ($action -notin @("deny","ask")) { $errors += "$($fp.Name): rule $rid action lạ: $action"; continue }
+            $why = ([string]($r.why)).Trim()
+            if (-not $why) { $errors += "$($fp.Name): rule $rid thiếu why (lý do hiện cho học viên)"; continue }
+            # self-test lúc load — ví dụ match phải khớp, not_match không được
+            $bad = $false
+            foreach ($ex in @($r.match)) {
+                if (-not (Test-RuleGlob $glob $ex)) {
+                    $errors += "$($fp.Name): rule $rid self-test gãy — '$ex' phải khớp"; $bad = $true; break
+                }
+            }
+            if ($bad) { continue }
+            foreach ($ex in @($r.not_match)) {
+                if (Test-RuleGlob $glob $ex) {
+                    $errors += "$($fp.Name): rule $rid self-test gãy — '$ex' không được khớp"; $bad = $true; break
+                }
+            }
+            if ($bad) { continue }
+            $rules += @{ id = $rid.Substring(0, [Math]::Min(60,$rid.Length))
+                         glob = $glob.Substring(0, [Math]::Min(200,$glob.Length))
+                         action = $action
+                         why = $why.Substring(0, [Math]::Min(300,$why.Length)) }
+        }
+    }
+    return @{rules=$rules; errors=$errors}
+}
+$script:OrgRuleErrsSeen = @{}
+function Find-OrgRule($cands) {
+    # đọc file mỗi request (admin sửa rule tác dụng ngay); lỗi self-test
+    # báo một lần/boot qua event warn — không spam mỗi card (parity .py)
+    $loaded = Get-OrgRules
+    foreach ($e in $loaded.errors) {
+        if (-not $script:OrgRuleErrsSeen.ContainsKey($e)) {
+            $script:OrgRuleErrsSeen[$e] = $true
+            Push-Event ([ordered]@{ t = "warn"; msg = "luật công ty lỗi: $e" })
+        }
+    }
+    foreach ($r in $loaded.rules) {
+        foreach ($c in $cands) {
+            if (Test-RuleGlob $r.glob $c) { return $r }
+        }
+    }
+    return $null
 }
 function Expand-Path($p) {
     $p = [string]$p

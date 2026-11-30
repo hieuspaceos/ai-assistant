@@ -283,6 +283,7 @@ const STR = {
     nativeTimeout: 'Hộp thoại tự đóng sau ~10 phút nếu không trả lời — khi đó việc đang làm sẽ dừng, bạn nhờ lại nhé.',
     newTask: '＋', newTaskSure: 'Chắc không?',
     newMsg: '↓ Tin mới', revealTitle: 'Mở vị trí này',
+    denyPfx: 'Trợ lý không làm được việc này — luật công ty chặn: ',
   },
   en: {
     hints: [{label: 'Start the interview', text: '/interview'},
@@ -298,6 +299,7 @@ const STR = {
     nativeTimeout: 'The dialog closes itself after ~10 minutes with no answer — the task then stops, just ask again.',
     newTask: '＋', newTaskSure: 'Sure?',
     newMsg: '↓ New', revealTitle: 'Open this location',
+    denyPfx: 'The assistant cannot do this — blocked by company policy: ',
   },
 };
 let S = STR.vi;
@@ -432,6 +434,16 @@ function addPerm(ev) {
   t.className = 'perm-title';
   t.textContent = (ev.title || 'Trợ lý muốn làm một việc') + S.permSuffix;
   d.appendChild(t);
+  // Rule "ask" của công ty (`.devin/rules/*.json`) kèm lý do ELI10 —
+  // người không đọc được lệnh vẫn hiểu vì sao bị hỏi.
+  if (ev.why) {
+    const w = document.createElement('div');
+    w.className = 'perm-title';
+    w.style.opacity = '.75';
+    w.style.fontSize = '.92em';
+    w.textContent = ev.why;
+    d.appendChild(w);
+  }
   // Card native (macOS): nút "Đồng ý" thật nằm trong hộp thoại hệ điều hành
   // — chat chỉ giải thích + cho nút "Không" để từ chối/đóng dialog.
   if (ev.native) {
@@ -695,6 +707,10 @@ function handleEvent(ev) {
   else if (ev.t === 'text') { removeTyping(); addText(ev.text); }
   else if (ev.t === 'tool') addTool(ev.title, ev.status);
   else if (ev.t === 'perm') { removeTyping(); flushBubble(); addPerm(ev); }
+  else if (ev.t === 'perm:deny') {
+    // org rule "deny" bắn — không có card, chỉ dòng báo kèm lý do
+    addErr(S.denyPfx + (ev.why || ev.title || ''));
+  }
   else if (ev.t === 'user_msg') {
     // replay 2 chiều: tin học viên cũng nằm trong history. Tin MÌNH vừa
     // gửi được bridge echo lại → pendingEcho đánh dấu, bỏ bản trùng.

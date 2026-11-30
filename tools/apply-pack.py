@@ -40,7 +40,8 @@ MYC = os.path.join(ROOT, "workspace")
 TOOLS = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, TOOLS)
 from path_guard import path_sensitive, rw_grant_ok   # noqa: E402
-from cmd_deny import pattern_cmd_denied, first_token, brain_cmd_denied   # noqa: E402
+from cmd_deny import pattern_cmd_denied, first_token, brain_cmd_denied, \
+    _lint_rule   # noqa: E402
 FLEET_FP = os.path.join(DEVIN, "fleet.json")
 MKEY_FP = os.path.join(DEVIN, "machine.key")
 INBOX_FP = os.path.join(DEVIN, "fleet-inbox.json")
@@ -192,6 +193,14 @@ def lint(pack):
             raise ValueError(f"mycourse_files path lạ: {fn}")
         if not fn.endswith((".md", ".json", ".jsonl", ".txt")):
             raise ValueError(f"mycourse_files loại không cho: {fn}")
+    # rules — luật công ty chạy được (.devin/rules/*.json). Mỗi entry
+    # qua _lint_rule của cmd_deny: why bắt buộc + self-test match/
+    # not_match phải pass — pack mang rule sai pattern bị từ chối ngay
+    # thay vì sót lúc enforce.
+    for i, r in enumerate(pack.get("rules") or []):
+        _, err = _lint_rule(r, "pack", i)
+        if err:
+            raise ValueError(f"rules: {err}")
     # brain — pack chọn sẵn não cho máy mới (ghi brain.json). Validate y
     # hệt POST /api/brain phía bridge: cmd/terminal là tên lệnh trần,
     # không interpreter/exec-helper, args giới hạn.
@@ -314,11 +323,16 @@ def apply(pack):
                 f.write(content if isinstance(content, str)
                         else json.dumps(content, ensure_ascii=False,
                                         indent=2))
-    # rules cty
+    # rules cty — prose (não đọc) + machine-rules (bridge ép)
     if pack.get("rules_local_md"):
         with open(os.path.join(DEVIN, "rules.local.md"), "w",
                   encoding="utf-8") as f:
             f.write(pack["rules_local_md"])
+    if pack.get("rules"):
+        rdir = os.path.join(DEVIN, "rules")
+        os.makedirs(rdir, exist_ok=True)
+        _jwrite(os.path.join(rdir, "pack.json"),
+                {"rules": pack["rules"]})
     # permissions_template + exec_allowlist — CHỈ máy mới (consent đã
     # duyệt của máy đang chạy là của user, pack không được đè)
     if new_machine and pack.get("permissions_template"):
