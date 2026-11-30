@@ -184,6 +184,15 @@ function actRead(p) {
 // không ngữ nghĩa (Zalo, FB...). Chỉ đọc text hiển thị, không đọc
 // thuộc tính nhạy cảm (value của input password bị chặn).
 function actQuery(p) {
+  // p.ref: đọc đúng phần tử của snapshot — bind check (consent-learns
+  // ph-01) re-read field đã show trước khi commit act.
+  if (p.ref) {
+    const el = byRef(p.ref);
+    if (!el) return { ok: false, err: 'không thấy ' + p.ref };
+    const t = String(el.innerText || el.value || el.textContent || '')
+      .replace(/\s+/g, ' ').trim();
+    return { ok: true, count: 1, items: [t.slice(0, 300)] };
+  }
   const els = document.querySelectorAll(p.sel || '*');
   const out = [];
   for (const el of els) {

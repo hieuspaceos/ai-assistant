@@ -453,6 +453,58 @@ def loop_after(ga, action, res):
         res["hint"] = hint       # PATH_ASK — nhắc mềm, không chặn
     return res
 
+
+# Consent-learns ph-01 — approval binding cho commit action: card đã
+# show cho học viên nội dung X (tin nhắn, tiêu đề bài, người nhận);
+# giữa duyệt→bấm trang có thể đổi. Agent truyền bind={"sel","text"} =
+# nội dung đã show; trước khi act, bridge đọc lại field đó trên trang
+# sống — lệch nội dung thì từ chối (TOCTOU). Bind theo FIELD ngữ nghĩa
+# của chính agent, không hash cả DOM (fragile, virtualized list re-
+# render suốt).
+BIND_ACTIONS = {"click", "tclick", "tright", "type", "ttype",
+                "tinsert", "paste", "key"}
+
+def _bind_check(action, d):
+    """Trả {"ok":False,...} nếu bind fail, else None. bind dạng:
+    {"sel": "<css>", "text": "<nội dung đã show>", "value_hash": "<h16>"}
+    — sel/ref thiếu thì dùng target của chính action."""
+    b = d.get("bind")
+    if not isinstance(b, dict):
+        return None
+    if action not in BIND_ACTIONS:
+        return None
+    sel = b.get("sel") or d.get("sel")
+    ref = b.get("ref") or d.get("ref")
+    if not sel and not ref:
+        return None
+    q = {"tabId": d.get("tabId")}
+    if sel:
+        q["sel"] = str(sel)[:300]
+    else:
+        q["ref"] = str(ref)[:30]
+    res = ext_call("query", q, timeout=8)
+    if not res.get("ok"):
+        return {"ok": False, "err": "bind_mismatch",
+                "hint": "không đọc lại được field đã show trên trang — "
+                        "trang có thể đổi, hỏi lại học viên"}
+    cur = " ".join(str(i) for i in res.get("items") or [])
+    expect = b.get("text")
+    if expect is not None:
+        want = " ".join(str(expect).split())
+        if want not in " ".join(cur.split()):
+            return {"ok": False, "err": "bind_mismatch",
+                    "hint": "nội dung trên trang đổi sau khi học viên "
+                            "duyệt — huỷ act, show card lại"}
+    vh = b.get("value_hash")
+    if vh:
+        h = hashlib.sha256(" ".join(cur.split())
+                           .encode()).hexdigest()[:16]
+        if h != str(vh)[:16]:
+            return {"ok": False, "err": "bind_mismatch",
+                    "hint": "nội dung trên trang đổi sau khi học viên "
+                            "duyệt — huỷ act, show card lại"}
+    return None
+
 def handle_api(method, path, body):
     if path == "/api/browser/status":
         return {"connected": ext_sock is not None,
@@ -475,6 +527,12 @@ def handle_api(method, path, body):
         if action == "tinsert" and d.get("mode") == "char":
             timeout = min(120, max(20,
                           int(10 + len(str(d.get("text") or "")) * 0.045)))
+        if isinstance(d.get("bind"), dict):
+            bc = _bind_check(action, d)
+            if bc is not None:
+                emit_event({"t": "err",
+                            "msg": "bind_mismatch: " + action})
+                return bc
         res = loop_after(ga, action, ext_call(action, d, timeout=timeout))
         # screenshot lớn → ghi file, trả đường dẫn cho gọn
         if res.get("ok") and res.get("png_b64"):

@@ -24,7 +24,7 @@ Event (JSON trong mảng events):
   {"t":"done"}                       - agent nói xong một lượt
   {"t":"err","msg":"..."}
 """
-import collections, hmac, json, os, platform, re, runpy, secrets, shutil, subprocess, sys, tempfile, threading, time, unicodedata, urllib.parse, urllib.request
+import collections, hashlib, hmac, json, os, platform, re, runpy, secrets, shutil, subprocess, sys, tempfile, threading, time, unicodedata, urllib.parse, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -234,11 +234,14 @@ LOG_MAX_BYTES = 1024 * 1024   # mỗi .logs/*.log giữ tối đa 1MB
 CONSENT_FP = os.path.join(os.path.abspath(CWD), ".logs", "consents.jsonl")
 _consent_lock = threading.Lock()
 
-def _audit_consent(rid, action, summary, who, at, result):
+def _audit_consent(rid, action, summary, who, at, result, bind=None):
     row = {"audit_id": str(rid), "action": action,
            "summary": str(summary)[:200], "who": who,
            "at": int(at or 0), "decided": int(time.time()),
            "result": str(result)[:80]}
+    if bind:                    # approval binding (consent-learns ph-01)
+        row["bind"] = {k: str(v)[:120] for k, v in bind.items()
+                       if k in ("host", "target", "value_hash")}
     try:
         with _consent_lock:
             os.makedirs(os.path.dirname(CONSENT_FP), exist_ok=True)
@@ -534,6 +537,31 @@ def _title_detail(tc):
                 return ": " + " ".join(v.split())[:100]
     return ""
 
+
+def _perm_bind(tc, title):
+    """Approval binding (consent-learns ph-01): ghi đúng NỘI DUNG card
+    đã show — host + target-label + hash các field ngữ nghĩa (title +
+    rawInput). KHÔNG hash DOM trang (virtualized list re-render →
+    consent bị reject oan). Audit row chứng minh duyệt cho cái gì."""
+    raw = tc.get("rawInput")
+    try:
+        blob = title + "\x00" + json.dumps(raw or {}, sort_keys=True,
+                                            ensure_ascii=False,
+                                            default=str)[:4000]
+    except (TypeError, ValueError):
+        blob = title
+    host = ""
+    if isinstance(raw, dict):
+        host = str(raw.get("host") or raw.get("domain") or
+                   raw.get("url") or "")
+        if "://" in host:
+            try:
+                host = urllib.parse.urlsplit(host).hostname or host
+            except ValueError:
+                pass
+    return {"host": host[:120], "target": title[:120],
+            "value_hash": hashlib.sha256(blob.encode()).hexdigest()[:16]}
+
 def _perm_title(tc):
     """Tiêu đề card/hộp thoại Lan đọc hiểu: title của não nếu nó nói rõ
     việc; thiếu hoặc chung chung ("làm một việc") thì tự tả từ kind +
@@ -603,6 +631,7 @@ def gate_local(title, apply_fn):
               "options": [{"optionId": "ok", "name": "Đồng ý"},
                           {"optionId": "__cancel__", "name": "Không"}]}
         rec = {"apply": apply_fn, "ts": ts, "ev": ev,
+               "bind": _perm_bind({}, title),
                "native": NATIVE_GATE, "proc": None}
         local_pending[rid] = rec
     broadcast(dict(ev, native=True) if rec["native"] else ev)
@@ -707,7 +736,8 @@ def _native_confirm(rid):
     if rec is not None:
         _audit_consent(rid, "local", title, "native", rec.get("ts"),
                        "expired" if timed_out else
-                       ("allow:ok" if approved else "deny"))
+                       ("allow:ok" if approved else "deny"),
+                       rec.get("bind"))
     if rec is None or not approved:
         return
     try:
@@ -822,7 +852,8 @@ def _perm_native_confirm(rid):
                                          "học viên không đồng ý")}}
     _audit_consent(rid, "perm", title, "native", rec.get("ts"),
                    "expired" if timed_out else
-                   ("allow:" + str(pick) if pick is not None else "deny"))
+                   ("allow:" + str(pick) if pick is not None else "deny"),
+                   rec.get("bind"))
     try:
         if acp and not acp.dead:
             acp.send(payload)
@@ -849,7 +880,7 @@ def _perm_sweeper():
             _kill_proc(rec)
             _audit_consent(rid, kind, (rec.get("ev") or {}).get("title")
                            or rec.get("title") or "", "expired",
-                           rec.get("ts"), "expired")
+                           rec.get("ts"), "expired", rec.get("bind"))
             broadcast({"t": "perm_expired", "id": rid})
             if kind == "perm":
                 try:
@@ -1293,6 +1324,7 @@ class Acp:
                     perm_pending[m["id"]] = {
                         "options": {o["optionId"] for o in opts},
                         "opts": opts, "title": title,
+                        "bind": _perm_bind(tc, title),
                         "native": NATIVE_GATE, "proc": None,
                         "ts": time.time()}
             if dup or native_full:
@@ -2647,7 +2679,7 @@ class Handler(BaseHTTPRequestHandler):
                 pass
         _audit_consent(rid, "perm", rec.get("title") or "", "button",
                        rec.get("ts"), "deny" if oid == "__cancel__"
-                       else "allow:" + str(oid))
+                       else "allow:" + str(oid), rec.get("bind"))
         try:
             if acp and not acp.dead:
                 acp.send(payload)

@@ -207,7 +207,33 @@ $script:LocalPending = @{}     # "local-<hex>" -> @{ apply = [scriptblock]; ts =
 # Audit consent (parity _audit_consent bên .py — consent-harden ph-06):
 # mọi quyết định qua gate ghi một dòng TRƯỚC khi forward. Append-only.
 $ConsentFp = Join-Path $WorkDir ".logs\consents.jsonl"
-function Write-ConsentAudit($rid, $action, $summary, $who, $at, $result) {
+function Get-PermBind($tc, $title) {
+    # parity _perm_bind py (consent-learns ph-01): bind approval vào
+    # nội dung card đã show — host + target-label + hash field ngữ
+    # nghĩa (title + rawInput), KHÔNG hash DOM (fragile).
+    $raw = $tc.rawInput
+    try {
+        $rj = ($raw | ConvertTo-Json -Compress -Depth 6)
+        $blob = "$title`0" + $rj.Substring(0, [Math]::Min(4000, $rj.Length))
+    } catch { $blob = "$title" }
+    $hst = ""
+    if ($raw) {
+        $hst = if ($raw.host) { [string]$raw.host } `
+               elseif ($raw.domain) { [string]$raw.domain } `
+               else { [string]$raw.url }
+        if ($hst -match '://') {
+            try { $hst = ([uri]$hst).Host } catch {}
+        }
+    }
+    $sha = [Security.Cryptography.SHA256]::Create()
+    $h = ($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($blob)) |
+          ForEach-Object { $_.ToString("x2") }) -join ''
+    return @{ host = $hst.Substring(0, [Math]::Min(120, $hst.Length))
+              target = ("$title").Substring(0, [Math]::Min(120, "$title".Length))
+              value_hash = $h.Substring(0, 16) }
+}
+
+function Write-ConsentAudit($rid, $action, $summary, $who, $at, $result, $bind) {
     try {
         New-Item -ItemType Directory -Force -Path (Split-Path $ConsentFp) | Out-Null
         $s = [string]$summary; if ($s.Length -gt 200) { $s = $s.Substring(0, 200) }
@@ -217,6 +243,10 @@ function Write-ConsentAudit($rid, $action, $summary, $who, $at, $result) {
             who = $who; at = [int64]$at
             decided = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
             result = $r }
+        if ($bind) {   # approval binding (consent-learns ph-01)
+            $row.bind = [ordered]@{
+                host = ([string]$bind.host); target = ([string]$bind.target)
+                value_hash = ([string]$bind.value_hash) } }
         [IO.File]::AppendAllText($ConsentFp,
             ($row | ConvertTo-Json -Compress) + "`n", [Text.Encoding]::UTF8)
     } catch {}   # audit hỏng không được giết consent flow
@@ -251,7 +281,8 @@ function New-Gate($title, [scriptblock]$applyFn) {
         [System.Security.Cryptography.RandomNumberGenerator]::GetBytes(8)
     )).Replace('-', '').ToLower()
     $ts = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
-    $script:LocalPending[$rid] = @{ apply = $applyFn; ts = $ts; title = $title }
+    $script:LocalPending[$rid] = @{ apply = $applyFn; ts = $ts; title = $title
+        bind = (Get-PermBind @{} $title) }
     Push-Event ([ordered]@{
         t = "perm"; id = $rid; title = $title; exp = $ts + $PermTtl
         options = @(
@@ -986,6 +1017,7 @@ function Drain-Queue {
                 options = $optIds
                 opts = $opts
                 title = $ttl
+                bind = (Get-PermBind $tc $ttl)
                 ts = $permTs
             }
             $evPerm = [ordered]@{
@@ -1731,7 +1763,7 @@ try {
             }
         }
         foreach ($e in $expired) {
-            Write-ConsentAudit $e[1] $e[0] $e[2].title "expired" $e[2].ts "expired"
+            Write-ConsentAudit $e[1] $e[0] $e[2].title "expired" $e[2].ts "expired" $e[2].bind
             Push-Event ([ordered]@{ t = "perm_expired"; id = $e[1] })
             if ($e[0] -eq "perm") {
                 try {
@@ -1912,7 +1944,7 @@ try {
                         if ($script:TypedYes -contains $ny -and $null -ne $pick) {
                             if ($kind -eq "perm") {
                                 $script:PermPending.Remove($rid)
-                                Write-ConsentAudit $rid "perm" $rec.title "typed-yes" $rec.ts ("allow:" + $pick)
+                                Write-ConsentAudit $rid "perm" $rec.title "typed-yes" $rec.ts ("allow:" + $pick) $rec.bind
                                 try {
                                     if (-not $script:AcpDead -and (Test-BrainAlive)) {
                                         Send-Acp ([ordered]@{ jsonrpc = "2.0"; id = $rid
@@ -1921,7 +1953,7 @@ try {
                                 } catch {}
                             } else {
                                 $script:LocalPending.Remove($rid)
-                                Write-ConsentAudit $rid "local" $rec.title "typed-yes" $rec.ts "allow:ok"
+                                Write-ConsentAudit $rid "local" $rec.title "typed-yes" $rec.ts "allow:ok" $rec.bind
                                 $failed = $null
                                 try { & $rec.apply } catch { $failed = "$($_.Exception.Message)" }
                                 if ($failed) {
@@ -2348,7 +2380,7 @@ try {
                     } else {
                         $script:LocalPending.Remove($key)   # one-shot sau check
                         Write-ConsentAudit $key "local" $lrec.title "button" `
-                            $lrec.ts ($(if ($oid -eq "ok") { "allow:ok" } else { "deny" }))
+                            $lrec.ts ($(if ($oid -eq "ok") { "allow:ok" } else { "deny" })) $lrec.bind
                         $failed = $null
                         if ($oid -eq "ok") {
                             try { & $lrec.apply } catch { $failed = "$($_.Exception.Message)" }
@@ -2377,7 +2409,7 @@ try {
                 } else {
                     $script:PermPending.Remove($key)     # one-shot, không replay
                     Write-ConsentAudit $key "perm" $rec.title "button" $rec.ts `
-                        ($(if ($body.optionId -eq "__cancel__") { "deny" } else { "allow:" + [string]$body.optionId }))
+                        ($(if ($body.optionId -eq "__cancel__") { "deny" } else { "allow:" + [string]$body.optionId })) $rec.bind
                     if ($body.optionId -eq "__cancel__") {
                         # học viên từ chối / card không có nút nào → báo cancel cho agent
                         $payload = [ordered]@{
