@@ -63,6 +63,11 @@ này làm trên file/app nào? đầu ra mong muốn là gì?
    walkthrough đó (cùng các bước, dạng trang để đọc lại nhanh / in ra).
 5. **Tự soát trước khi xong**:
    - chạy `python3 tests/test-walkthrough.py` — phải PASS
+   - skill mới: chạy `python3 tools/skill_lint.py
+     .devin/skills/<ten-tool>/SKILL.md` — **phải PASS** (exit 0). Fail
+     thì SỬA skill cho qua, hoặc nếu sửa không được thì báo học viên
+     và KHÔNG ghi vào `.devin/skills/` — skill lỗi lint mà vẫn ghi là
+     đưa lỗi vào bank, lan sang máy khác khi gom-skill.
    - mỗi step đúng MỘT hành động; `prefill`/`placeholder` chạy được
    - `{{bien}}` trong prefill phải khớp `var` của step input/pick-file
      đứng trước

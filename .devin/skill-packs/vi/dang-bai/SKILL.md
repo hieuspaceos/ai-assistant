@@ -60,11 +60,17 @@ Dùng Python `urllib` hoặc `requests` (nếu có) + Basic auth. Không echo
 5. Báo học viên: *"đã tạo nháp <tiêu đề>, link xem trước: {preview link}"*.
    Hỏi: *"xem nháp ổn chưa, đăng thật không?"*
 6. Chỉ khi đồng ý: `POST {base}/wp-json/wp/v2/posts/{id}` `{"status":"publish"}`.
+7. **Canh sau commit**: đọc response — `status` phải là `"publish"`; chắc
+   chắn hơn thì `GET {base}/wp-json/wp/v2/posts/{id}` xác nhận site báo
+   đã đăng. **Không rõ kết quả → DỪNG, báo học viên — tuyệt đối không
+   POST publish lại** (bấm lại có thể đăng trùng/mất bài nháp).
 
 ## Luật an toàn
 
 - **Không publish khi chưa hỏi** — mặc định `status:"draft"`, xuất bản phải
   có đồng ý rõ ràng.
+- **Không bao giờ thử lại mù** — một lần publish một lần kiểm; kết quả
+  mập mờ thì hỏi học viên trước khi làm gì tiếp.
 - Không sửa/xoá bài đã có trừ khi học viên chỉ rõ bài nào.
 - Không in/log app password; lỗi 401/403 → bảo học viên kiểm tra lại app
   password, không đoán.

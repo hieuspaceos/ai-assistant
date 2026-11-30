@@ -84,6 +84,9 @@ Chèn xong, kiểm ngay bằng script — không tin mắt:
   nói chèn chỗ khác).
 - Route mới khớp router: nằm trong `<main>`, có `hidden` ban đầu
   nếu không phải trang mặc định.
+- **Canh sau commit**: checklist trên fail mục nào → DỪNG, báo học viên
+  trạng thái hiện tại — không sửa mò/ghi đè lại file (trang có thể đã
+  vào một nửa, chạy lại bước tạo trang trùng route).
 
 ### 6. Giao
 

@@ -38,7 +38,9 @@ cấu hình), không đoán bừa.
    đồng ý mới ghi.
 4. `POST {base}/wp-json/wp/v2/posts/{id}` —
    `{"meta": {"_yoast_wpseo_title": "...", "_yoast_wpseo_metadesc": "..."}}`.
-5. Đọc lại post xác nhận meta đã ghi → báo học viên.
+5. Đọc lại post xác nhận meta đã ghi → báo học viên. **Canh sau commit**:
+   mỗi POST sửa phải đọc lại (GET post) xác nhận meta mới đã ăn — response
+   mập mờ/lỗi mạng → DỪNG ghi tiếp, báo học viên, không POST lại mù.
 
 ## Sửa hàng loạt
 

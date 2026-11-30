@@ -42,6 +42,7 @@ sys.path.insert(0, TOOLS)
 from path_guard import path_sensitive, rw_grant_ok   # noqa: E402
 from cmd_deny import pattern_cmd_denied, first_token, brain_cmd_denied, \
     _lint_rule   # noqa: E402
+from skill_lint import skill_ok   # noqa: E402
 FLEET_FP = os.path.join(DEVIN, "fleet.json")
 MKEY_FP = os.path.join(DEVIN, "machine.key")
 INBOX_FP = os.path.join(DEVIN, "fleet-inbox.json")
@@ -146,9 +147,18 @@ def lint(pack):
     for sid, files in (pack.get("skills") or {}).items():
         if "/" in sid or "\\" in sid or sid in (".", ".."):
             raise ValueError(f"skill id lạ: {sid}")
-        for fn in files:
+        for fn, content in files.items():
             if _bad_relpath(fn):
                 raise ValueError(f"skill {sid}: path lạ {fn}")
+            # consent-harden ph-02: skill nhận từ pack (trust-tier khác
+            # repo-shipped) phải qua lint strict — skill độc chứa lệnh
+            # ẩn/URL lạ tự duy trì qua mọi phiên + lan theo bank.
+            if os.path.basename(fn) == "SKILL.md" \
+                    and isinstance(content, str):
+                ok, reasons = skill_ok(sid, content)
+                if not ok:
+                    raise ValueError(
+                        f"skill {sid}: lint fail — {reasons[0]}")
     for wf in (pack.get("workflows") or {}):
         if _bad_relpath(wf):
             raise ValueError(f"workflow path lạ: {wf}")

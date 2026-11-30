@@ -42,12 +42,17 @@ app_id/secret (nếu có) → cập nhật lại secrets.local.json.
    `{"recipient":{"user_id":"<uid>"},"message":{"text":"..."}}`.
 3. **Broadcast**: `POST /v2.0/oa/message` (quota theo gói OA — báo học
    viên biết giới hạn trước).
+4. **Canh sau commit**: đọc response — `error: 0` + `message_id` mới là
+   đã gửi; `error` khác 0 → báo học viên mã lỗi. **Response mập mờ/
+   timeout → DỪNG, không gửi lại** — gửi lại = tin trùng tới khách.
 
 ## Luật an toàn — quan trọng hơn thường lệ
 
 - **Gửi tin tới người khác = hành động public.** Luôn cho xem trước nội
   dung + danh sách người nhận + số lượng, hỏi: *"mình sắp gửi tới N
   người theo dõi OA, nội dung như trên — đồng ý không?"*
+- **Không bao giờ gửi lại mù** — nghi tin đã đi rồi thì kiểm tra
+  (`error`/`message_id`) trước, không đoán.
 - Broadcast bị giới hạn quota và chính sách Zalo — không spam thử nghiệm
   trên OA thật của công ty.
 - Token lộ → thu hồi ngay trong oa.zalo.me và tạo token mới.

@@ -52,7 +52,12 @@ khác bằng mục "Nhập trợ lý" trong menu chip trợ lý.
 4. Copy từng skill trong `bot["skills"]` từ `.devin/skills/<tên>/` vào
    `skills/<tên>/` trong bundle (skill hệ thống cũng gói — file nhỏ,
    bên nhận không đè skill đang có).
-5. Nén thành `workspace/skill-exports/bot-<slug>.zip` đúng layout:
+5. **Lint từng skill trước khi gói**: chạy `python3 tools/skill_lint.py
+   skills/<tên>/SKILL.md` cho mỗi skill sẽ xuất — FAIL thì bỏ skill đó
+   ra khỏi gói và báo học viên (skill lỗi lint gửi đi = đưa lỗi sang
+   máy người khác). Skill ship sẵn của app (mo-web, doc-zalo…) có thể
+   fail lint do từ vựng đã-review — những skill đó vẫn cho vào gói.
+6. Nén thành `workspace/skill-exports/bot-<slug>.zip` đúng layout:
 
    ```
    bot-hang.zip
@@ -70,4 +75,4 @@ khác bằng mục "Nhập trợ lý" trong menu chip trợ lý.
    z.close()"
    ```
    (chạy từ một folder tạm đã bung bot.json + README.txt + skills/)
-6. Báo đường dẫn file — học viên tự gửi cho bạn bè, mình không tự gửi.
+7. Báo đường dẫn file — học viên tự gửi cho bạn bè, mình không tự gửi.
