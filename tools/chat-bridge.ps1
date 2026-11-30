@@ -202,7 +202,46 @@ try { if ($env:TROLY_TURN_TIMEOUT) { $TurnTimeout = [int]$env:TROLY_TURN_TIMEOUT
 # Consent gate (parity với chat-bridge.py): write đặc quyền qua card do
 # bridge tự phát. RESIDUAL: agent cũng gọi /api/respond được — card chặn
 # im lặng + bắt nghi thức, respond card nội bộ đòi Origin trình duyệt.
-$script:LocalPending = @{}     # "local-<hex>" -> @{ apply = [scriptblock]; ts = epoch }
+$script:LocalPending = @{}     # "local-<hex>" -> @{ apply = [scriptblock]; ts = epoch; title = string }
+
+# Audit consent (parity _audit_consent bên .py — consent-harden ph-06):
+# mọi quyết định qua gate ghi một dòng TRƯỚC khi forward. Append-only.
+$ConsentFp = Join-Path $WorkDir ".logs\consents.jsonl"
+function Write-ConsentAudit($rid, $action, $summary, $who, $at, $result) {
+    try {
+        New-Item -ItemType Directory -Force -Path (Split-Path $ConsentFp) | Out-Null
+        $s = [string]$summary; if ($s.Length -gt 200) { $s = $s.Substring(0, 200) }
+        $r = [string]$result;  if ($r.Length -gt 80)  { $r = $r.Substring(0, 80) }
+        $row = [ordered]@{
+            audit_id = [string]$rid; action = $action; summary = $s
+            who = $who; at = [int64]$at
+            decided = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+            result = $r }
+        [IO.File]::AppendAllText($ConsentFp,
+            ($row | ConvertTo-Json -Compress) + "`n", [Text.Encoding]::UTF8)
+    } catch {}   # audit hỏng không được giết consent flow
+}
+
+# Typed-yes (parity _fold_yes/_TYPED_YES bên .py — consent-harden ph-06):
+# "đồng ý"/"gửi đi" gõ trong chat tính như bấm nút — CHỈ khi đúng MỘT
+# card đang mở còn hạn. "ok"/"ừ"/emoji KHÔNG BAO GIỜ tính.
+function ConvertTo-YesFold($s) {
+    # "đ" (U+0111) KHÔNG decompose dưới FormD — map tay kẻo "đồng ý"
+    # fold thành "đong y" không bao giờ khớp (parity _fold_yes bên .py).
+    $n = ([string]$s).Replace("đ", "d").Replace("Đ", "d") `
+        .Normalize([Text.NormalizationForm]::FormD).ToLower().Trim()
+    $sb = New-Object Text.StringBuilder
+    foreach ($ch in $n.ToCharArray()) {
+        if ([Globalization.CharUnicodeInfo]::GetUnicodeCategory($ch) -ne
+            [Globalization.UnicodeCategory]::NonSpacingMark) {
+            [void]$sb.Append($ch)
+        }
+    }
+    return ($sb.ToString() -replace '\s+', ' ')
+}
+$script:TypedYes = @("dong y", "gui di", "duyet", "cho phep")
+$script:TypedAmbig = @("ok", "okay", "okie", "u", "uk", "dc", "duoc",
+    "duoc roi", "di", "lam di", "yes", "co", "roi", "k")
 
 function New-Gate($title, [scriptblock]$applyFn) {
     if ($script:LocalPending.Count -ge $PermMax) {
@@ -211,9 +250,10 @@ function New-Gate($title, [scriptblock]$applyFn) {
     $rid = "local-" + ([BitConverter]::ToString(
         [System.Security.Cryptography.RandomNumberGenerator]::GetBytes(8)
     )).Replace('-', '').ToLower()
-    $script:LocalPending[$rid] = @{ apply = $applyFn; ts = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() }
+    $ts = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+    $script:LocalPending[$rid] = @{ apply = $applyFn; ts = $ts; title = $title }
     Push-Event ([ordered]@{
-        t = "perm"; id = $rid; title = $title
+        t = "perm"; id = $rid; title = $title; exp = $ts + $PermTtl
         options = @(
             @{ optionId = "ok"; name = "Đồng ý" },
             @{ optionId = "__cancel__"; name = "Không" })
@@ -941,13 +981,17 @@ function Drain-Queue {
                 continue
             }
             if ($script:PermPending.Count -ge $PermMax) { $script:PermPending.Clear() }
+            $permTs = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
             $script:PermPending[[string]$m.id] = @{
                 options = $optIds
-                ts = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+                opts = $opts
+                title = $ttl
+                ts = $permTs
             }
             $evPerm = [ordered]@{
                 t = "perm"; id = $m.id
                 title = $ttl
+                exp = $permTs + $PermTtl
                 options = $opts
             }
             if ($orgHit) { $evPerm.why = $orgHit.why }   # rule "ask": card hiện lý do luật cty
@@ -1561,6 +1605,37 @@ try {
             $script:AcpDead = $true
             Push-BrainErrCard
         }
+        # Card quá TTL tự đóng (parity _perm_sweeper bên .py — loop đơn
+        # luồng không có thread nền nên mỗi request là một nhịp; portal
+        # poll ~1s nên đủ dày). Expire → pop + perm_expired cho UI +
+        # lỗi JSON-RPC cho não + audit "expired".
+        $nowS = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+        $expired = @()
+        foreach ($k in @($script:PermPending.Keys)) {
+            $r = $script:PermPending[$k]
+            if ($nowS - $r.ts -gt $PermTtl) {
+                $script:PermPending.Remove($k); $expired += ,@("perm", $k, $r)
+            }
+        }
+        foreach ($k in @($script:LocalPending.Keys)) {
+            $r = $script:LocalPending[$k]
+            if ($nowS - $r.ts -gt $PermTtl) {
+                $script:LocalPending.Remove($k); $expired += ,@("local", $k, $r)
+            }
+        }
+        foreach ($e in $expired) {
+            Write-ConsentAudit $e[1] $e[0] $e[2].title "expired" $e[2].ts "expired"
+            Push-Event ([ordered]@{ t = "perm_expired"; id = $e[1] })
+            if ($e[0] -eq "perm") {
+                try {
+                    if (-not $script:AcpDead -and (Test-BrainAlive)) {
+                        Send-Acp ([ordered]@{ jsonrpc = "2.0"; id = $e[1]
+                            error = @{ code = -32800
+                                       message = "hết giờ chờ học viên duyệt" } })
+                    }
+                } catch {}
+            }
+        }
         try {
             $path = $ctx.Request.Url.AbsolutePath
             $origin = $ctx.Request.Headers["Origin"]
@@ -1684,6 +1759,73 @@ try {
             elseif ($ctx.Request.HttpMethod -eq "POST" -and $path -eq "/api/prompt") {
                 $reader = New-Object System.IO.StreamReader($ctx.Request.InputStream, [System.Text.Encoding]::UTF8)
                 $body = $reader.ReadToEnd() | ConvertFrom-Json
+                # Typed-yes (parity _h_prompt bên .py — consent-harden ph-06):
+                # "đồng ý"/"gửi đi" trong chat tính như bấm nút — CHỈ khi
+                # đúng MỘT card đang mở còn hạn. Đứng TRƯỚC check não: card
+                # gate nội bộ vẫn trả lời được khi não chết. "ok"/"ừ"…
+                # KHÔNG BAO GIỜ tính là duyệt → nudge bắt bấm nút.
+                $utext0 = [string]$body.text
+                $ny = ConvertTo-YesFold $utext0
+                $typedDone = $false
+                # Đòi Origin trình duyệt y nút bấm — agent có token cũng
+                # gọi được /api/prompt; thiếu check thì não TỰ GÕ "đồng ý"
+                # duyệt thẻ của chính nó (parity .py).
+                if (($script:TypedYes -contains $ny -or $script:TypedAmbig -contains $ny) -and
+                    (Test-LocalOrigin $ctx.Request.Headers["Origin"])) {
+                    $now2 = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+                    $live = @()
+                    foreach ($k in @($script:PermPending.Keys)) {
+                        if ($now2 - $script:PermPending[$k].ts -le $PermTtl) {
+                            $live += ,@($k, $script:PermPending[$k], "perm")
+                        }
+                    }
+                    foreach ($k in @($script:LocalPending.Keys)) {
+                        if ($now2 - $script:LocalPending[$k].ts -le $PermTtl) {
+                            $live += ,@($k, $script:LocalPending[$k], "local")
+                        }
+                    }
+                    if ($live.Count -eq 1) {
+                        $rid = [string]$live[0][0]; $rec = $live[0][1]; $kind = $live[0][2]
+                        $ut = $utext0; if ($ut.Length -gt 4000) { $ut = $ut.Substring(0,4000) }
+                        Push-Event ([ordered]@{ t = "user_msg"; text = $ut })
+                        # Chỉ nhận option kind allow* — KHÔNG fallback
+                        # opts[0] (có thể là nút TỪ CHỐI — parity .py).
+                        $pick = $null
+                        if ($kind -eq "perm") {
+                            foreach ($o in @($rec.opts)) {
+                                if ("$($o.kind)".ToLower().StartsWith("allow")) { $pick = $o.optionId; break }
+                            }
+                        } else { $pick = "ok" }
+                        if ($script:TypedYes -contains $ny -and $null -ne $pick) {
+                            if ($kind -eq "perm") {
+                                $script:PermPending.Remove($rid)
+                                Write-ConsentAudit $rid "perm" $rec.title "typed-yes" $rec.ts ("allow:" + $pick)
+                                try {
+                                    if (-not $script:AcpDead -and (Test-BrainAlive)) {
+                                        Send-Acp ([ordered]@{ jsonrpc = "2.0"; id = $rid
+                                            result = @{ outcome = @{ outcome = "selected"; optionId = $pick } } })
+                                    }
+                                } catch {}
+                            } else {
+                                $script:LocalPending.Remove($rid)
+                                Write-ConsentAudit $rid "local" $rec.title "typed-yes" $rec.ts "allow:ok"
+                                $failed = $null
+                                try { & $rec.apply } catch { $failed = "$($_.Exception.Message)" }
+                                if ($failed) {
+                                    if ($failed.Length -gt 120) { $failed = $failed.Substring(0, 120) }
+                                    Send-Json $ctx @{ err = "làm không được — $failed" } 500
+                                    continue
+                                }
+                            }
+                            Push-Event ([ordered]@{ t = "perm_done"; id = $rid })
+                        } else {
+                            Push-Event ([ordered]@{ t = "warn"; msg = "gõ chữ chưa chắc là đồng ý — bấm nút trong thẻ giúp mình nhé" })
+                        }
+                        Send-Json $ctx @{ ok = $true }
+                        $typedDone = $true
+                    }
+                }
+                if ($typedDone) { continue }
                 if ($script:AcpDead -or -not (Test-BrainAlive)) {
                     # não chết (process rớt hoặc chưa cài) → thử bật lại một lần
                     Start-Brain
@@ -2092,6 +2234,8 @@ try {
                         Send-Json $ctx @{ err = "thiếu Origin trình duyệt" } 403
                     } else {
                         $script:LocalPending.Remove($key)   # one-shot sau check
+                        Write-ConsentAudit $key "local" $lrec.title "button" `
+                            $lrec.ts ($(if ($oid -eq "ok") { "allow:ok" } else { "deny" }))
                         $failed = $null
                         if ($oid -eq "ok") {
                             try { & $lrec.apply } catch { $failed = "$($_.Exception.Message)" }
@@ -2119,6 +2263,8 @@ try {
                     Send-Json $ctx @{ err = "lựa chọn không hợp lệ" } 400
                 } else {
                     $script:PermPending.Remove($key)     # one-shot, không replay
+                    Write-ConsentAudit $key "perm" $rec.title "button" $rec.ts `
+                        ($(if ($body.optionId -eq "__cancel__") { "deny" } else { "allow:" + [string]$body.optionId }))
                     if ($body.optionId -eq "__cancel__") {
                         # học viên từ chối / card không có nút nào → báo cancel cho agent
                         $payload = [ordered]@{

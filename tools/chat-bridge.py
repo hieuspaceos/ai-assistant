@@ -226,9 +226,28 @@ _hist_lock = threading.Lock() # ghi/flush xen kẽ giữa threads → dòng json
 HIST_ROTATE_EVERY = 500       # check rotate định kỳ, không chỉ lúc boot
 LOG_MAX_BYTES = 1024 * 1024   # mỗi .logs/*.log giữ tối đa 1MB
 
+# Audit consent (consent-harden ph-06): mọi quyết định qua gate — bấm
+# nút, gõ "đồng ý", hết hạn, hộp thoại native — ghi một dòng TRƯỚC khi
+# quyết định forward. Append-only: đủ để trả lời "ai đã duyệt cái này".
+CONSENT_FP = os.path.join(os.path.abspath(CWD), ".logs", "consents.jsonl")
+_consent_lock = threading.Lock()
+
+def _audit_consent(rid, action, summary, who, at, result):
+    row = {"audit_id": str(rid), "action": action,
+           "summary": str(summary)[:200], "who": who,
+           "at": int(at or 0), "decided": int(time.time()),
+           "result": str(result)[:80]}
+    try:
+        with _consent_lock:
+            os.makedirs(os.path.dirname(CONSENT_FP), exist_ok=True)
+            with open(CONSENT_FP, "a", encoding="utf-8") as f:
+                f.write(json.dumps(row, ensure_ascii=False) + "\n")
+    except OSError:
+        pass          # audit hỏng không được giết consent flow
+
 def hist_write(ev):
     global _hist_permed, _hist_f, _hist_writes, _hist_flush_at
-    if ev.get("t") in ("perm", "perm_done"):
+    if ev.get("t") in ("perm", "perm_done", "perm_expired"):
         return          # card xin phép là transient — không ghi vào file
     # serialize ghi: hai thread (reader não + handler API) viết cùng lúc
     # xen kẽ → dòng jsonl rách; replay bỏ qua dòng lỗi nhưng mất event
@@ -364,7 +383,11 @@ def is_local_origin(origin):
 # Card xin phép chỉ được trả lời khi đang pending — /api/respond trước
 # đây nhận id/optionId tuỳ ý → ai có token cũng tự duyệt thay học viên.
 perm_pending = {}         # id -> {"options": set(optionId), "ts": epoch}
-PERM_TTL = 600            # perm treo >10 phút coi như chết
+# perm treo >10 phút coi như chết — TROLY_PERM_TTL override cho test
+try:
+    PERM_TTL = int(os.environ.get("TROLY_PERM_TTL") or 600)
+except ValueError:
+    PERM_TTL = 600
 PERM_MAX = 200            # trần chống phình
 NATIVE_MAX = 2            # trần hộp thoại native mở đồng thời — spam
                         # gated endpoint từng spawn một osascript/request
@@ -380,6 +403,21 @@ NATIVE_MAX = 2            # trần hộp thoại native mở đồng thời — 
 # nội bộ bắt buộc Origin trình duyệt — thêm một vòng nữa.
 local_pending = {}        # "local-<hex>" -> {"apply","ts","ev","native","proc"}
 _pick_folder_lock = threading.Lock()   # hộp chọn folder — một cái một lúc
+
+# Typed-yes (consent-harden ph-06): "đồng ý"/"gửi đi" gõ trong chat tính
+# như bấm nút — CHỈ khi đúng MỘT card đang mở còn hạn. "ok"/"ừ"/emoji
+# KHÔNG BAO GIỜ tính: mơ hồ thì nudge bắt bấm nút, không nuốt im lặng.
+# Card native (macOS) không qua đường này — phải bấm hộp thoại.
+def _fold_yes(s):
+    s = unicodedata.normalize("NFD", str(s).lower().strip())
+    # "đ" (U+0111) KHÔNG decompose dưới NFD — map tay kẻo "đồng ý"
+    # fold thành "đong y" không bao giờ khớp.
+    s = s.replace("đ", "d")
+    s = "".join(c for c in s if unicodedata.category(c) != "Mn")
+    return re.sub(r"\s+", " ", s)
+_TYPED_YES = {"dong y", "gui di", "duyet", "cho phep"}
+_TYPED_AMBIG = {"ok", "okay", "okie", "u", "uk", "dc", "duoc",
+                "duoc roi", "di", "lam di", "yes", "co", "roi", "k"}
 
 # Proof-of-human cho consent gate (macOS): nút "Đồng ý" thật sự nằm trong
 # hộp thoại native do BRIDGE spawn — agent trong Seatbelt không exec được
@@ -557,10 +595,12 @@ def gate_local(title, apply_fn):
         while len(local_pending) >= PERM_MAX:
             _kill_proc(local_pending.pop(next(iter(local_pending)), None))
         rid = "local-" + secrets.token_hex(8)
+        ts = time.time()
         ev = {"t": "perm", "id": rid, "title": title,
+              "exp": int(ts) + PERM_TTL,
               "options": [{"optionId": "ok", "name": "Đồng ý"},
                           {"optionId": "__cancel__", "name": "Không"}]}
-        rec = {"apply": apply_fn, "ts": time.time(), "ev": ev,
+        rec = {"apply": apply_fn, "ts": ts, "ev": ev,
                "native": NATIVE_GATE, "proc": None}
         local_pending[rid] = rec
     broadcast(dict(ev, native=True) if rec["native"] else ev)
@@ -662,6 +702,10 @@ def _native_confirm(rid):
     if timed_out:
         broadcast({"t": "warn", "msg": "hết giờ xin phép — việc đang chờ "
                    "đã dừng, bạn nhờ lại nhé"})
+    if rec is not None:
+        _audit_consent(rid, "local", title, "native", rec.get("ts"),
+                       "expired" if timed_out else
+                       ("allow:ok" if approved else "deny"))
     if rec is None or not approved:
         return
     try:
@@ -679,6 +723,7 @@ def _perm_native_fallback(rid):
     broadcast({"t": "perm_done", "id": rid})
     if rec is not None:
         broadcast({"t": "perm", "id": rid, "title": rec["title"],
+                   "exp": int(rec["ts"]) + PERM_TTL,
                    "options": rec["opts"]})
 
 def _perm_native_confirm(rid):
@@ -773,11 +818,45 @@ def _perm_native_confirm(rid):
                              "message": ("hết giờ chờ học viên duyệt"
                                          if timed_out else
                                          "học viên không đồng ý")}}
+    _audit_consent(rid, "perm", title, "native", rec.get("ts"),
+                   "expired" if timed_out else
+                   ("allow:" + str(pick) if pick is not None else "deny"))
     try:
         if acp and not acp.dead:
             acp.send(payload)
     except (BrokenPipeError, OSError):
         pass
+
+def _perm_sweeper():
+    """Card quá PERM_TTL tự đóng (consent-harden ph-06) — trước đây chỉ
+    bị từ chối LÚC bấm nên treo giả trên UI và agent chờ JSON-RPC vô
+    hạn. Expire → pop, giết dialog native mồ côi, phát perm_expired cho
+    UI đánh dấu "hết hạn" + lỗi JSON-RPC cho não + ghi audit "expired"."""
+    while True:
+        time.sleep(max(1, min(15, PERM_TTL // 10)))
+        now = time.time()
+        expired = []
+        with store_lock:
+            for rid, rec in list(perm_pending.items()):
+                if now - rec["ts"] > PERM_TTL:
+                    expired.append(("perm", rid, perm_pending.pop(rid)))
+            for rid, rec in list(local_pending.items()):
+                if now - rec["ts"] > PERM_TTL:
+                    expired.append(("local", rid, local_pending.pop(rid)))
+        for kind, rid, rec in expired:
+            _kill_proc(rec)
+            _audit_consent(rid, kind, (rec.get("ev") or {}).get("title")
+                           or rec.get("title") or "", "expired",
+                           rec.get("ts"), "expired")
+            broadcast({"t": "perm_expired", "id": rid})
+            if kind == "perm":
+                try:
+                    if acp and not acp.dead:
+                        acp.send({"jsonrpc": "2.0", "id": rid, "error": {
+                            "code": -32800,
+                            "message": "hết giờ chờ học viên duyệt"}})
+                except (BrokenPipeError, OSError):
+                    pass
 
 # long-poll /api/poll: client chờ tới khi có event mới (tối đa wait ms)
 # thay vì poll chặt mỗi ~1s — giảm ~97% request và độ trễ hiển thị ~0.
@@ -1228,6 +1307,7 @@ class Acp:
             # native=True (macOS): nút Đồng ý chỉ ở hộp thoại hệ điều hành —
             # não cầm token + tự khai id nên Origin thuần vẫn forge được
             ev_perm = {"t": "perm", "id": m["id"], "title": title,
+                       "exp": int(time.time()) + PERM_TTL,
                        "options": opts, "native": NATIVE_GATE}
             if org_hit:     # rule "ask": card hiện lý do của luật cty
                 ev_perm["why"] = org_hit["why"]
@@ -2225,6 +2305,80 @@ class Handler(BaseHTTPRequestHandler):
                     "templates": role_templates()})
 
     def _h_prompt(self, data):
+        # Typed-yes (consent-harden ph-06): gõ "đồng ý"/"gửi đi" trong chat
+        # tính như bấm nút — CHỈ khi đúng MỘT card đang mở còn hạn. Đứng
+        # TRƯỚC check não: card gate nội bộ vẫn trả lời được khi não chết.
+        # "ok"/"ừ"/"được"… KHÔNG BAO GIỜ tính là duyệt → nudge bắt bấm nút.
+        text0 = str(data.get("text", ""))
+        ny = _fold_yes(text0)
+        # Đòi Origin trình duyệt y nút bấm — agent có token cũng gọi được
+        # /api/prompt, nếu không check thì não TỰ GÕ "đồng ý" duyệt thẻ
+        # của chính nó.
+        o = self.headers.get("Origin")
+        if o and is_local_origin(o) \
+                and (ny in _TYPED_YES or ny in _TYPED_AMBIG):
+            now = time.time()
+            with store_lock:
+                live = ([(k, r, "perm") for k, r in perm_pending.items()
+                         if now - r["ts"] <= PERM_TTL] +
+                        [(k, r, "local") for k, r in local_pending.items()
+                         if now - r["ts"] <= PERM_TTL])
+            if len(live) == 1:
+                rid, rec, kind = live[0]
+                broadcast({"t": "user_msg", "text": text0[:4000]})
+                if rec.get("native"):
+                    broadcast({"t": "warn", "msg": "bấm Đồng ý trong hộp "
+                               "thoại trên màn hình máy bạn nhé — gõ chữ "
+                               "không tính đâu"})
+                    self._json({"ok": True}); return
+                # KHÔNG dùng _pick_allow: fallback opts[0] của nó có thể
+                # là option TỪ CHỐI — gõ "đồng ý" mà resolve sang reject
+                # là ngược ý học viên. Chỉ nhận option kind allow*.
+                pick = (next((o.get("optionId") for o in
+                              (rec.get("opts") or [])
+                              if str(o.get("kind", "")).lower()
+                              .startswith("allow")), None)
+                        if kind == "perm" else "ok")
+                if ny in _TYPED_YES and pick is not None:
+                    with store_lock:
+                        store = (perm_pending if kind == "perm"
+                                 else local_pending)
+                        won = store.pop(rid, None) is rec
+                    if won:
+                        _kill_proc(rec)
+                        broadcast({"t": "perm_done", "id": rid})
+                        if kind == "perm":
+                            _audit_consent(rid, "perm",
+                                           rec.get("title") or "",
+                                           "typed-yes", rec.get("ts"),
+                                           "allow:" + str(pick))
+                            try:
+                                if acp and not acp.dead:
+                                    acp.send({"jsonrpc": "2.0",
+                                              "id": rid, "result": {
+                                                  "outcome": {
+                                                      "outcome": "selected",
+                                                      "optionId": pick}}})
+                            except (BrokenPipeError, OSError):
+                                pass
+                        else:
+                            _audit_consent(rid, "local",
+                                           (rec.get("ev") or {})
+                                           .get("title") or "",
+                                           "typed-yes", rec.get("ts"),
+                                           "allow:ok")
+                            try:
+                                rec["apply"]()
+                            except Exception as e:
+                                self._json({"err": "làm không được — "
+                                            + str(e)[:120]}, 500)
+                                return
+                else:
+                    # "ok"/"ừ"/emoji… mơ hồ, hoặc card không có option
+                    # allow → KHÔNG BAO GIỜ tính là duyệt, bắt bấm nút
+                    broadcast({"t": "warn", "msg": "gõ chữ chưa chắc là "
+                               "đồng ý — bấm nút trong thẻ giúp mình nhé"})
+                self._json({"ok": True}); return
         if acp is None or acp.dead:
             # não chết (process rớt hoặc chưa cài) → thử bật lại một lần,
             # học viên không phải tự chạy lại file start
@@ -2401,6 +2555,8 @@ class Handler(BaseHTTPRequestHandler):
             if not lvalid:
                 self._json({"err": "lựa chọn không hợp lệ"}, 400); return
             if oid == "ok":
+                _audit_consent(rid, "local", lrec["ev"]["title"],
+                               "button", lrec["ts"], "allow:ok")
                 try:
                     lrec["apply"]()
                 except Exception as e:
@@ -2409,6 +2565,8 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 # cancel từ chat: giết luôn hộp thoại native đang mở
                 # và đóng card (event perm_done → UI remove).
+                _audit_consent(rid, "local", lrec["ev"]["title"],
+                               "button", lrec["ts"], "deny")
                 p = lrec.get("proc")
                 if p is not None:
                     try:
@@ -2441,6 +2599,9 @@ class Handler(BaseHTTPRequestHandler):
                 p.terminate()
             except Exception:
                 pass
+        _audit_consent(rid, "perm", rec.get("title") or "", "button",
+                       rec.get("ts"), "deny" if oid == "__cancel__"
+                       else "allow:" + str(oid))
         try:
             if acp and not acp.dead:
                 acp.send(payload)
@@ -3193,6 +3354,7 @@ if __name__ == "__main__":
             except Exception:
                 pass
     threading.Thread(target=_log_rotator, daemon=True).start()
+    threading.Thread(target=_perm_sweeper, daemon=True).start()
     spawn_brain()
     print(f"chat-bridge: http://localhost:{PORT}  (cwd={CWD})")
     BoundedServer((BIND, PORT), Handler).serve_forever()
