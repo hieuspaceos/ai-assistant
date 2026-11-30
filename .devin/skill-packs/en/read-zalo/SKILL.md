@@ -101,20 +101,43 @@ that name in Zalo — could you check the spelling?"*
 3. `ttype` with `sel:'#richInput'` + `text` = the reply — the extension
    real-clicks the box then types for real (Chrome shows a "debugging"
    banner meanwhile — that's normal). **This is only a draft, nothing
-   has been sent yet.** `screenshot` to confirm the text landed, read
-   the draft back and ask:
-   *"I'm about to send this to <conversation>: '<text>' — OK?"*
-4. On approval → click the Send button (blue arrow, end of the input
+   has been sent yet.** `screenshot` to confirm the text landed.
+4. **Verify the recipient — mandatory, never skip.** Before asking the
+   learner to approve sending, read the name in the chat header:
+   `query` with `sel` = `[class*=header]`/`[class*=title]` (top area of
+   the conversation pane) → compare with the name the learner asked for:
+   - Match → read the draft back and ask:
+     *"I'm about to send this to <conversation>: '<text>' — OK?"*
+   - NO match → STOP, exit the draft, report: *"the open conversation
+     is <other name>, not <the name you asked for> — I haven't sent
+     anything, let me reopen the right one"* and redo from the
+     pick-conversation step.
+   - Header unreadable → `screenshot` and check visually; still not
+     sure → tell the learner, do NOT send.
+5. On approval → click the Send button (blue arrow, end of the input
    row). If `click` doesn't register (Zalo also checks isTrusted),
    use `tclick` on the Send button's `sel` instead.
-5. `tdetach` when done with trusted input to dismiss the banner.
-   Say "sent" and stop — do not send further messages unless asked.
+6. **Verify the message actually went out.** After clicking Send:
+   - `query` the `#richInput` box → must be EMPTY (message left, draft
+     cleared); and/or `query [class*=chat-message]` last item → the
+     last message matches what was just sent.
+   - Input still holds text → the message did NOT go (Zalo swallowed
+     the click) → retry `tclick` once; still there → tell the learner
+     *"I clicked Send but Zalo didn't take it — please click the arrow
+     button yourself"*, do NOT claim it was sent.
+7. `tdetach` when done with trusted input to dismiss the banner.
+   Say "sent" only after step 6 confirms it left — do not send
+   further messages unless asked.
 
 ## Zalo safety rules — do not break
 
 - **Never send messages on your own.** Drafting/previewing is fine;
   before clicking Send you must ask: *"I'm about to send this to
   <conversation>, OK?"*
+- **Never click Send when the chat header doesn't match the
+  person/group the learner named** — even if they approved the
+  content; approval covers the right text AND the right recipient,
+  not a blind yes.
 - Don't read conversations other than the one the learner asked for.
 - Don't save message contents to files unless asked (e.g. "save this
   part to a file").

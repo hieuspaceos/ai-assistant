@@ -99,21 +99,41 @@ tên đó trong Zalo, bạn kiểm tra lại tên giúp mình nhé"*.
 3. `ttype` với `sel:'#richInput'` + `text` = nội dung trả lời —
    extension sẽ click thật vào ô rồi gõ thật (Chrome hiện banner
    "đang gỡ lỗi" lúc này là bình thường). **Lúc này mới chỉ là nháp,
-   tin chưa đi.** `screenshot` kiểm tra chữ đã vào ô, đọc lại bản
-   nháp cho học viên và hỏi:
-   *"mình sắp gửi tin này tới <tên hội thoại>: '<nội dung>' —
-   bạn đồng ý không?"*
-4. Được đồng ý → nút Gửi (mũi tên xanh, cuối ô nhập) dùng `click`
+   tin chưa đi.** `screenshot` kiểm tra chữ đã vào ô.
+4. **Kiểm đúng người nhận — bắt buộc, không bỏ qua.** Trước khi hỏi
+   học viên duyệt gửi, đọc tên trên header khung chat: `query` với
+   `sel` = `[class*=header]`/`[class*=title]` (vùng đầu khung hội
+   thoại) → so với tên học viên yêu cầu:
+   - Khớp → đọc lại bản nháp cho học viên và hỏi:
+     *"mình sắp gửi tin này tới <tên hội thoại>: '<nội dung>' —
+     bạn đồng ý không?"*
+   - KHÔNG khớp → DỪNG, thoát soạn thảo, báo: *"khung chat đang mở
+     là <tên khác>, không phải <tên bạn yêu cầu> — mình chưa gửi gì,
+     mở lại đúng hội thoại nhé"* rồi làm lại từ bước chọn hội thoại.
+   - Không đọc được header → `screenshot` kiểm bằng mắt; vẫn không
+     chắc → báo học viên, KHÔNG gửi.
+5. Được đồng ý → nút Gửi (mũi tên xanh, cuối ô nhập) dùng `click`
    theo chữ "Gửi" hoặc `tclick` nếu `click` không ăn (Zalo cũng check
    isTrusted trên nút gửi — dùng `tclick` với `sel` nút Gửi cho chắc).
-5. Xong việc với trusted input thì `tdetach` để tắt banner gỡ lỗi.
-   Báo "đã gửi xong" và dừng — không gửi tiếp tin khác khi học viên
-   chưa yêu cầu.
+6. **Kiểm tin đã đi thật.** Sau khi bấm Gửi:
+   - `query` ô `#richInput` → phải RỖNG (tin đã đi, soạn thảo dọn
+     sạch); và/hoặc `query [class*=chat-message]` cuối → tin cuối
+     đúng nội dung vừa gửi.
+   - Ô nhập vẫn còn chữ → tin CHƯA đi (Zalo nuốt click) → thử
+     `tclick` lại một lần; vẫn còn → báo học viên *"mình bấm Gửi
+     nhưng Zalo chưa nhận — bạn bấm tay giúp mình nút mũi tên nhé"*,
+     KHÔNG báo "đã gửi xong".
+7. Xong việc với trusted input thì `tdetach` để tắt banner gỡ lỗi.
+   Chỉ báo "đã gửi xong" sau khi bước 6 xác nhận tin đã đi — không
+   gửi tiếp tin khác khi học viên chưa yêu cầu.
 
 ## Luật an toàn Zalo — không được phá
 
 - **Không tự ý gửi tin.** Soạn thảo/xem trước được; trước khi bấm Gửi
   phải hỏi: *"mình sắp gửi tin này tới <tên hội thoại>, bạn đồng ý không?"*
+- **Không bấm Gửi khi header khung chat không khớp tên người/nhóm
+  học viên chỉ định** — kể cả khi đã được đồng ý nội dung; duyệt cho
+  đúng nội dung + đúng người, không phải duyệt mù.
 - Không đọc hội thoại khác ngoài hội thoại học viên yêu cầu.
 - Không lưu nội dung tin nhắn vào file trừ khi học viên nhờ
   (vd "lưu lại đoạn này ra file").
