@@ -3214,12 +3214,21 @@ try {
                 $reader = New-Object System.IO.StreamReader($ctx.Request.InputStream, [System.Text.Encoding]::UTF8)
                 $body = $reader.ReadToEnd() | ConvertFrom-Json
                 $t = [string]$body.t
-                if ($t -in @("inj_suspect","perm:auto","env_scrub")) {
+                # loop_detected + warn: ext-bridge emit (loop-gate /
+                # bind_mismatch) — thiếu thì event bị nuốt im lặng.
+                # "err" CỐ Ý không nằm đây: Push-Event(err) clear hết
+                # PermPending + mark lượt done — giết card đang mở.
+                if ($t -in @("inj_suspect","perm:auto","env_scrub",
+                             "loop_detected","warn")) {
                     # parity .py — giữ đủ field để beacon/dashboard đọc
                     $ev = [ordered]@{ t = $t }
-                    foreach ($k in @("action","patterns","dropped","title","pattern","msg")) {
+                    foreach ($k in @("action","patterns","dropped","title","pattern","msg","kind","tab")) {
                         if ($null -ne $body.$k) { $ev[$k] = $body.$k }
                     }
+                    # ph-06 — event nội bộ luôn mang source
+                    $src = [string]$body.source
+                    if (-not $src) { $src = "beacon" }
+                    $ev["source"] = $src.Substring(0, [Math]::Min(24, $src.Length))
                     Push-Event $ev
                     Send-Json $ctx @{ ok = $true }
                 } else {

@@ -532,7 +532,7 @@ def handle_api(method, path, body):
         if isinstance(d.get("bind"), dict):
             bc = _bind_check(action, d)
             if bc is not None:
-                emit_event({"t": "err",
+                emit_event({"t": "warn",
                             "msg": "bind_mismatch: " + action})
                 return bc
         res = loop_after(ga, action, ext_call(action, d, timeout=timeout))

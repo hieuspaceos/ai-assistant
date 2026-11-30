@@ -1551,6 +1551,16 @@ def _advisor_verdict(text):
     return {"verdict": str(v["verdict"]),
             "reason": str(v.get("reason") or "")[:200]}
 
+def _advisor_kill():
+    """Giết process não phụ hiện tại — gọi trong advisor_lock. Handshake
+    fail mà để proc sống thì mỗi lần hỏi lại rò một process con."""
+    try:
+        advisor_proc.expect_death = True
+        advisor_proc.proc.terminate()
+    except Exception:
+        pass
+    advisor_proc.dead = True
+
 def _advisor_ask(title, tc, bind):
     """Gọi não phụ đánh giá action sắp xin phép. Trả None khi brain.json
     không cấu hình advisor (không audit field); dict verdict (gồm
@@ -1573,13 +1583,13 @@ def _advisor_ask(title, tc, bind):
                                        "terminal": False}},
                 timeout=timeout)
             if not (r and r.get("result") is not None):
-                advisor_proc.dead = True
+                _advisor_kill()
                 return {"verdict": "down", "reason": ""}
             advisor_proc.call_sync("session/new",
                                    {"cwd": CWD, "mcpServers": []},
                                    timeout=timeout)
             if not advisor_proc.session_id:
-                advisor_proc.dead = True
+                _advisor_kill()
                 return {"verdict": "down", "reason": ""}
         advisor_proc._buf = ""
         payload = ("Bạn là trợ lý phụ soi an toàn cho trợ lý văn phòng "
@@ -1601,12 +1611,7 @@ def _advisor_ask(title, tc, bind):
         if r is None:
             # timeout: proc còn sống nhưng prompt dở — reply trễ sẽ trộn
             # vào verdict sau. Giết luôn, lần sau spawn session sạch.
-            try:
-                advisor_proc.expect_death = True
-                advisor_proc.proc.terminate()
-            except Exception:
-                pass
-            advisor_proc.dead = True
+            _advisor_kill()
             return {"verdict": "down", "reason": ""}
         return _advisor_verdict(advisor_proc._buf)
 
@@ -4002,13 +4007,22 @@ class Handler(BaseHTTPRequestHandler):
         # không caller nào emit, agent tự emit được giả báo "đã update"
         # (audit-6 F8); cần thì đi kênh beacon/collector.
         t = str(data.get("t") or "")
-        if t not in ("inj_suspect", "perm:auto", "env_scrub"):
+        # loop_detected + warn: ext-bridge emit (loop-gate / bind_mismatch)
+        # — thiếu thì event bị nuốt im lặng, beacon đếm hụt. "err" CỐ
+        # Ý không nằm đây: broadcast(err) clear toàn bộ perm_pending +
+        # mark lượt done — agent cầm token giết được card đang mở.
+        if t not in ("inj_suspect", "perm:auto", "env_scrub",
+                     "loop_detected", "warn"):
             self._json({"err": "event type không được phép"}, 400)
             return
         ev = {k: data[k] for k in ("t", "action", "patterns",
                                    "dropped", "title", "pattern",
-                                   "msg")
+                                   "msg", "kind", "tab")
               if k in data}
+        # ph-06 — event nội bộ luôn mang source (beacon/tool); giữ khi
+        # caller khai để audit, mặc định "beacon".
+        src = str(data.get("source") or "beacon")
+        ev["source"] = src[:24]
         broadcast(ev)
         self._json({"ok": True})
 
