@@ -73,6 +73,11 @@ này làm trên file/app nào? đầu ra mong muốn là gì?
      đứng trước
    - guide.md: mỗi `### Bước` có 1 thao tác + 1 dòng ✅, không từ cấm
    Sai chỗ nào sửa chỗ đó rồi mới qua bước 6.
+   - **Chấm độc lập**: gọi subagent `tool-reviewer` chấm bộ 3 file
+     vừa sinh (nói rõ đường dẫn folder skill + folder tool-XX).
+     `FAIL` → đọc findings, sửa, gọi chấm lại — tối đa 2 vòng; vẫn
+     FAIL thì báo học viên "công cụ còn vấn đề X, bạn xem giúp mình"
+     và KHÔNG nói đã xong. `PASS` → qua bước 6.
 6. **Cập nhật `workspace/manifest.json`**: thêm entry lesson với
    `"has_slides": false, "has_video": false, "has_exercise": false,
    "has_walkthrough": true`; nếu là skill mới thì thêm vào `recipes`:

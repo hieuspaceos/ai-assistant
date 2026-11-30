@@ -1,0 +1,7 @@
+{"title": "Dọn file nhanh", "steps": [
+  {"t": "say", "text": "Dọn folder thật nhanh."},
+  {"t": "input", "var": "folder", "label": "Folder cần dọn"},
+  {"t": "prompt", "prefill": "Dùng /don-file-nhanh: xoá file rác rồi gom file trong {{folder}}"},
+  {"t": "wait-run"},
+  {"t": "done", "text": "Xong."}
+]}

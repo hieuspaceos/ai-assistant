@@ -1,0 +1,9 @@
+{"title": "Đổi tên ảnh đăng web", "steps": [
+  {"t": "say", "text": "Bộ công thức này đổi tên một đống ảnh thành dạng web thích — ảnh gốc giữ nguyên."},
+  {"t": "input", "var": "folder", "label": "Dán đường dẫn folder ảnh", "placeholder": "~/Downloads/canva-export"},
+  {"t": "prompt", "prefill": "Dùng /doi-ten-anh: đổi tên toàn bộ ảnh trong folder {{folder}} sang dạng web-an-toàn, ra folder mới anh-doi-ten"},
+  {"t": "prompt", "optional": true, "label": "Trả lời trợ lý"},
+  {"t": "wait-run"},
+  {"t": "check", "text": "Mở folder anh-doi-ten — có đủ ảnh, tên không dấu không khoảng trắng? Ảnh gốc còn nguyên?"},
+  {"t": "done", "text": "Xong! Lần sau gõ /doi-ten-anh là trợ lý làm y chang."}
+]}

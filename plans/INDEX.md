@@ -53,9 +53,6 @@ Vá consent + guard trước khi mọi tính năng khác đặt lên nó.
   cần VPS + sửa bridge-token/chat.html.
 - [ ] **`261120-1905-keep-moat` ph-02/03** — skill bank hai chiều +
   registry (sau consent-learns 04 để gán `origin`).
-- [ ] **`261130-1125-tool-reviewer`** — evaluator độc lập chấm skill
-  do tao-cong-cu sinh: rubric → reviewer agent → calibrate. Bổ sung
-  trust-harness ph-02 (đó là verify deterministic), không đè.
 
 ## Chờ owner / chờ điều kiện
 

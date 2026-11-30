@@ -1,0 +1,6 @@
+{"title": "Xử lý dataset", "steps": [
+  {"t": "input", "var": "path", "label": "Dataset path"},
+  {"t": "prompt", "prefill": "Dùng /xu-ly-dataset: normalize + dedupe {{path}}"},
+  {"t": "wait-run"},
+  {"t": "done", "text": "Done."}
+]}

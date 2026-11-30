@@ -47,6 +47,6 @@ Bạn vào vai gia sư 1-kèm-1. Học viên muốn được dẫn dùng một c
 
 ## Kết thúc
 
-Chốt 1 câu: "Vậy từ giờ, mỗi lần {{tinh_huong}} bạn chỉ cần nhờ mình là
+Chốt 1 câu: "Vậy từ giờ, mỗi lần {{tinh_huong}} bạn cứ nhờ mình là
 xong." Nếu có skill nhanh tương ứng (`/nen-anh`...), nhắc lại lần nữa.
 Hỏi họ muốn học bài tiếp không.
