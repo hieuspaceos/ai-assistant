@@ -22,7 +22,8 @@ import json, os, shutil, sys
 # được sibling import. BẮT BUỘC bootstrap như chat-bridge.py — thiếu dòng
 # này = import hỏng bị try/except nuốt → spawn não KHÔNG Seatbelt.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from path_guard import path_sensitive, rw_grant_ok   # noqa: E402
+from path_guard import (path_sensitive, rw_grant_ok,  # noqa: E402
+                        load_perm_entries)
 
 def _esc(p):
     return p.replace("\\", "\\\\").replace('"', '\\"')
@@ -200,27 +201,54 @@ def build_profile(cwd):
     except Exception:
         pass
 
-    # permissions.json — đúng semantics access=read|read-write
+    # permissions.json — đúng semantics access=read|read-write|deny.
+    # Loader forward-compat: access/field lạ (schema tương lai) vào
+    # `unknown`, warn một lần, không ngầm thành allow.
+    denies = []
     try:
-        perm = json.load(open(os.path.join(cwd, "workspace",
-                                           "permissions.json"),
-                              encoding="utf-8"))
-        for f in perm.get("folders", []):
-            p = os.path.abspath(os.path.expanduser(str(f.get("path", ""))))
+        entries, unknown = load_perm_entries(
+            os.path.join(cwd, "workspace", "permissions.json"), cwd)
+        if unknown:
+            sys.stderr.write(
+                "gen-sandbox: %d quyền không hiểu trong "
+                "permissions.json — bỏ qua (schema mới hơn?)\n"
+                % len(unknown))
+        for f in entries:
+            p = os.path.abspath(os.path.expanduser(f["path"]))
             if len(p) < 2:
                 continue                     # bỏ qua "/" và rác
+            if f["access"] == "deny":
+                denies.append(p)
+                continue
             # Re-validate TẠI enforcement point: request-time check trong
             # chat-bridge không chặn được symlink swap sau approve; file
             # permissions.json bị sửa tay cũng lọt nếu không kiểm lại ở
             # đây (grant divergent/sensitive → im lặng bỏ, như file mồ côi).
-            if not _grant_ok(p, str(f.get("access", "")), cwd):
+            if not _grant_ok(p, f["access"], cwd):
                 continue
-            (rw if f.get("access") == "read-write" else ro).add(p)
+            (rw if f["access"] == "read-write" else ro).add(p)
     except Exception:
         pass
 
     L.append(_sub("file-read* file-write*", _emit_paths(rw)))
     L.append(_sub("file-read*", _emit_paths(ro)))
+
+    # Deny-entry của permissions.json + đáy hardcode — deny thắng allow
+    # trong Seatbelt bất kể thứ tự, nên grant đọc-rộng một folder cha
+    # vẫn carve được những path này ra:
+    # - deny entry: học viên/pack cấm cụ thể (.env của họ, folder nhạy)
+    # - đáy: mọi file tên .env*, brain.json (đã deny-write ở cuối — thêm
+    #   deny-read vì nó chứa cấu hình não), .git của project (history có
+    #   thể giữ secret; hook trong đó là code chạy ngoài sandbox)
+    for d in denies:
+        for lit in _emit_paths([d]):
+            L.append(f'(deny file-read* file-write* '
+                     f'(subpath "{_esc(lit)}"))')
+    L.append('(deny file-read* file-write* (regex #"/\\.env(\\..*)?$"))')
+    for lit in _emit_paths([os.path.join(cwd, "brain.json")]):
+        L.append(f'(deny file-read* (literal "{_esc(lit)}"))')
+    for lit in _emit_paths([os.path.join(cwd, ".git")]):
+        L.append(f'(deny file-read* file-write* (subpath "{_esc(lit)}"))')
 
     # Binary thoát-sandbox (xem comment ở header profile) — cần CẢ HAI:
     # process-exec chặn chạy binary thật, file-read* chặn `cp` ra chỗ khác

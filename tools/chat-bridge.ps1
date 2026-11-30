@@ -1148,6 +1148,76 @@ function Expand-Path($p) {
     return $p
 }
 
+# ---------- permissions.json: special-path + forward-compat + deny
+# (parity path_guard.py — ph-05) ----------
+function Resolve-SpecialPath($raw) {
+    # Token/prefix trừu tượng resolve ở executor: "home", "tmp",
+    # "workspace", "project-roots" — nhận cả dạng "home/.env".
+    $s = ([string]$raw).Trim()
+    if (-not $s) { return $s }
+    $parts = @($s -split '[/\\]' | Where-Object { $_ -ne "" })
+    if (-not $parts.Count) { return $s }
+    $base = $null
+    switch ($parts[0].ToLower()) {
+        "home"           { $base = $env:USERPROFILE }
+        "tmp"            { $base = [IO.Path]::GetTempPath().TrimEnd('\', '/') }
+        "workspace"      { $base = Join-Path $WorkDir "workspace" }
+        "project-roots"  { $base = $WorkDir }
+    }
+    if (-not $base) { return $s }
+    if ($parts.Count -gt 1) {
+        return Join-Path $base ($parts[1..($parts.Count - 1)] -join '\')
+    }
+    return $base
+}
+
+function Resolve-PermPath($raw) {
+    # mọi so sánh path với entry trong permissions.json phải qua đây —
+    # entry 'home/.env' khớp được literal (parity _perm_path py)
+    return Expand-Path (Resolve-SpecialPath $raw)
+}
+
+$script:PermUnknownWarned = $false
+function Get-PermEntries {
+    # Forward-compat: access/field lạ (schema tương lai) không crash,
+    # không ngầm thành allow — gom vào .unknown, warn đúng một lần.
+    $q = Load-Json $PermFp @{ folders = @() }
+    $entries = @(); $unknown = @()
+    foreach ($f in @($q.folders)) {
+        $acc = [string]$f.access; $rawp = ([string]$f.path).Trim()
+        $extra = @($f.PSObject.Properties.Name | Where-Object {
+            $_ -notin @("path", "access", "note", "granted_at", "by") })
+        if (($acc -ne "read" -and $acc -ne "read-write" -and
+             $acc -ne "deny") -or -not $rawp -or $extra.Count) {
+            $unknown += $f; continue
+        }
+        $entries += @{ path = Resolve-PermPath $rawp
+                       access = $acc; raw = $rawp }
+    }
+    if ($unknown.Count -and -not $script:PermUnknownWarned) {
+        $script:PermUnknownWarned = $true
+        Push-Event @{ t = "err"; msg = "permissions.json có $($unknown.Count) quyền không hiểu (schema mới hơn?) — đã bỏ qua, không áp" }
+    }
+    return @{ entries = $entries; unknown = $unknown }
+}
+
+function Test-PermDenied($entries, $p) {
+    # deny thắng mọi allow — chỉ so một chiều (p nằm TRONG deny);
+    # grant folder cha của deny-path vẫn hợp lệ, deny carve ra ở
+    # enforcement (parity perm_denied py)
+    try {
+        $rpl = Resolve-RealPath ([IO.Path]::GetFullPath([string]$p).TrimEnd('\', '/').ToLower())
+    } catch { return $true }
+    foreach ($e in $entries) {
+        if ($e.access -ne "deny") { continue }
+        try {
+            $d = Resolve-RealPath ([IO.Path]::GetFullPath([string]$e.path).TrimEnd('\', '/').ToLower())
+        } catch { continue }
+        if ($rpl -eq $d -or $rpl.StartsWith($d + '\')) { return $true }
+    }
+    return $false
+}
+
 # ---------- bots.json + nhập bot từ file (parity _g_bots/_h_bot/
 # stage_bot_bundle/confirm_bot_bundle bên chat-bridge.py — audit-6 F5) ----------
 function Get-SlugId($s) {
@@ -1719,6 +1789,10 @@ try {
             elseif ($ctx.Request.HttpMethod -eq "GET" -and $path -eq "/api/permissions") {
                 $q = Load-Json $PermFp @{ folders = @() }
                 if (-not $q.PSObject.Properties["folders"]) { $q | Add-Member -NotePropertyName folders -NotePropertyValue @() }
+                # forward-compat: entry lạ trả nguyên + key "unknown" báo
+                # mục chưa áp (parity _g_permissions py)
+                $unk = (Get-PermEntries).unknown
+                if ($unk.Count) { $q | Add-Member -NotePropertyName unknown -NotePropertyValue @($unk) -Force }
                 Send-Json $ctx $q
             }
             elseif ($ctx.Request.HttpMethod -eq "GET" -and $path -eq "/api/connections") {
@@ -1734,9 +1808,11 @@ try {
                 # POST /api/permissions tạo card nên không dùng để kiểm được.
                 # Chỉ trả isdir, không lộ metadata; vẫn đòi token.
                 $p0 = Expand-Path ([string]$ctx.Request.QueryString["path"]).Trim()
-                # parity .py: path nhạy cảm → false luôn (oracle dò file)
+                # parity .py: path nhạy cảm → false luôn (oracle dò file);
+                # deny-entry cũng ẩn
                 Send-Json $ctx @{ ok = $true; isdir = ($p0 -and
                     -not (Test-SensitivePath $p0) -and
+                    -not (Test-PermDenied (Get-PermEntries).entries $p0) -and
                     (Test-Path $p0 -PathType Container)) }
             }
             elseif ($ctx.Request.HttpMethod -eq "GET" -and $path -eq "/api/count-glob") {
@@ -2368,12 +2444,14 @@ try {
                     continue
                 }
                 $paths = @(); $bad = @(); $sensitive = $null; $rwbad = $null
+                $pdenied = $null; $entries = (Get-PermEntries).entries
                 foreach ($r0 in $raw) {
-                    $p0 = Expand-Path ([string]$r0).Trim()
+                    $p0 = Resolve-PermPath ([string]$r0).Trim()
                     if (-not $p0 -or -not (Test-Path $p0 -PathType Container)) {
                         $bad += [string]$r0; continue
                     }
                     if (Test-SensitivePath $p0) { $sensitive = $p0; break }
+                    if (Test-PermDenied $entries $p0) { $pdenied = $p0; break }
                     if ($lv -eq "read-write" -and -not (Test-RwGrantOk $p0)) { $rwbad = $p0; break }
                     $paths += $p0
                 }
@@ -2381,6 +2459,8 @@ try {
                     Send-Json $ctx @{ err = "access phải là read hoặc read-write" } 400
                 } elseif ($sensitive) {
                     Send-Json $ctx @{ err = "folder chứa dữ liệu nhạy cảm — không cấp quyền được: $sensitive" } 400
+                } elseif ($pdenied) {
+                    Send-Json $ctx @{ err = "folder nằm trong vùng đã bị cấm (deny) — cấm thắng mọi cho phép: $pdenied" } 400
                 } elseif ($rwbad) {
                     Send-Json $ctx @{ err = "không cấp ghi trong folder mã nguồn của trợ lý — ghi được là code chạy ngoài mọi hàng rào: $rwbad" } 400
                 } elseif (-not $paths.Count) {
@@ -2393,8 +2473,12 @@ try {
                     $disp = if ($paths.Count -eq 1) { $paths[0] } else { "$($paths.Count) folder" }
                     $rid = New-Gate "Thêm quyền $lv cho $disp`?" ({
                         $q = Load-Json $PermFp @{ folders = @() }
-                        # so sánh sau Expand-Path — entry cũ ghi "~/Downloads" vẫn khớp được
-                        $arr = @($q.folders | Where-Object { $paths -notcontains (Expand-Path $_.path) })
+                        # deny mới thêm sau request cũng bắt (parity _apply py)
+                        $live = (Get-PermEntries).entries
+                        $paths = @($paths | Where-Object { -not (Test-PermDenied $live $_) })
+                        # so sánh sau Resolve-PermPath — entry cũ ghi "~/Downloads"
+                        # hay 'home/...' vẫn khớp được
+                        $arr = @($q.folders | Where-Object { $paths -notcontains (Resolve-PermPath $_.path) })
                         foreach ($p0 in $paths) {
                             $arr += @{ path = $p0; access = $lv; note = $note2 }
                         }
@@ -2409,10 +2493,10 @@ try {
             elseif ($ctx.Request.HttpMethod -eq "POST" -and $path -eq "/api/remove-permission") {
                 $reader = New-Object System.IO.StreamReader($ctx.Request.InputStream, [System.Text.Encoding]::UTF8)
                 $body = $reader.ReadToEnd() | ConvertFrom-Json
-                $p = Expand-Path ([string]$body.path).Trim()
+                $p = Resolve-PermPath ([string]$body.path).Trim()
                 $rid = New-Gate "Gỡ quyền folder $p?" ({
                     $q = Load-Json $PermFp @{ folders = @() }
-                    $q.folders = @($q.folders | Where-Object { (Expand-Path $_.path) -ne $p })
+                    $q.folders = @($q.folders | Where-Object { (Resolve-PermPath $_.path) -ne $p })
                     Save-Json $PermFp $q
                 }.GetNewClosure())
                 Send-Json $ctx @{ pending = $rid; msg = "đã gửi thẻ xác nhận vào chat — bấm Đồng ý để có hiệu lực" } 202

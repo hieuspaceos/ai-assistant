@@ -30,7 +30,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from content_guard import (scrub_env, load_env_extra, load_allowlist,
                            exec_allowed)   # noqa: E402
-from path_guard import path_sensitive, rw_grant_ok   # noqa: E402
+from path_guard import (path_sensitive, rw_grant_ok,  # noqa: E402
+                        resolve_special_path, load_perm_entries,
+                        perm_denied)
 from cmd_deny import brain_cmd_denied as _brain_cmd_denied   # noqa: E402
 
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 7682
@@ -1393,6 +1395,27 @@ def save_json(fp, obj):
 # tools/path_guard.py — policy đường dẫn dùng chung với gen-sandbox
 # (enforcement point phải kiểm cùng một list, không nhân bản).
 
+_perm_unknown_warned = [False]
+
+def _perm_entries():
+    """permissions.json forward-compat (ph-05): entry có access/field lạ
+    (schema tương lai) không được crash cũng không ngầm thành allow —
+    loader gom vào `unknown`, cảnh báo đúng một lần."""
+    entries, unknown = load_perm_entries(PERM_FP, CWD)
+    if unknown and not _perm_unknown_warned[0]:
+        _perm_unknown_warned[0] = True
+        broadcast({"t": "err",
+                   "msg": "permissions.json có %d quyền không hiểu "
+                          "(schema mới hơn?) — đã bỏ qua, không áp"
+                          % len(unknown)})
+    return entries
+
+def _perm_path(raw):
+    """resolve special-path (home/tmp/workspace/project-roots) rồi
+    expanduser — mọi so sánh path với entry trong permissions.json
+    phải qua đây để entry 'home/.env' khớp đúng."""
+    return os.path.expanduser(resolve_special_path(str(raw or ""), CWD))
+
 def validate_probe(probe):
     """probe trong connections.json phải khớp schema cố định — client ghi
     probe tuỳ ý (file:// oracle đọc file ngoài sandbox, URL attacker nhận
@@ -1946,7 +1969,13 @@ class Handler(BaseHTTPRequestHandler):
                     "perm_pending": live_perms})
 
     def _g_permissions(self):
-        self._json(load_json(PERM_FP, {"folders": []}))
+        q = load_json(PERM_FP, {"folders": []})
+        # forward-compat: entry lạ vẫn trả nguyên trong folders (file giữ
+        # nguyên), thêm key "unknown" để UI/phía gọi biết có mục chưa áp
+        _, unknown = load_perm_entries(PERM_FP, CWD)
+        if unknown:
+            q["unknown"] = unknown
+        self._json(q)
 
     def _g_connections(self):
         self._json(load_json(CONN_FP, {"apps": []}))
@@ -1962,9 +1991,10 @@ class Handler(BaseHTTPRequestHandler):
         p = os.path.expanduser((q.get("path") or [""])[0].strip())
         # path nhạy cảm không trả kết quả — endpoint này vốn chỉ để
         # onboarding hỏi folder, trả isdir của ~/.ssh/… thành oracle
-        # dò-tồn-tại-file cho bất kỳ ai cầm token
+        # dò-tồn-tại-file cho bất kỳ ai cầm token. deny-entry cũng ẩn.
         self._json({"ok": True, "isdir":
-                    os.path.isdir(p) if p and not path_sensitive(p) else False})
+                    os.path.isdir(p) if p and not path_sensitive(p)
+                    and not perm_denied(_perm_entries(), p) else False})
 
     def _g_pick_folder_probe(self):
         """UI hỏi có hiện nút 'duyệt folder' không — macOS qua osascript,
@@ -2851,14 +2881,19 @@ class Handler(BaseHTTPRequestHandler):
         if len(raw) > 20:
             self._json({"err": "quá nhiều folder một lần"}, 400); return
         paths, bad = [], []
+        entries = _perm_entries()
         for rp in raw:
-            p = os.path.expanduser(str(rp or "").strip())
+            p = _perm_path(str(rp or "").strip())
             if not p or not os.path.isdir(p):
                 bad.append(str(rp or ""))
                 continue
             if path_sensitive(p):
                 self._json({"err": "folder chứa dữ liệu nhạy cảm — "
                                    "không cấp quyền được: " + p}, 400); return
+            if perm_denied(entries, p):
+                self._json({"err": "folder nằm trong vùng đã bị cấm "
+                                   "(deny) — cấm thắng mọi cho phép: "
+                                   + p}, 400); return
             if access == "read-write" and not rw_grant_ok(p, CWD):
                 self._json({"err": "không cấp ghi trong folder mã nguồn "
                                    "của trợ lý — ghi được là code chạy "
@@ -2874,8 +2909,10 @@ class Handler(BaseHTTPRequestHandler):
             # đây. (Lớp chặn cuối vẫn là gen-sandbox._grant_ok lúc
             # build profile mỗi spawn — đây là lớp báo lỗi thấy được.)
             ok, refused = [], []
+            live = _perm_entries()     # deny mới thêm sau request cũng bắt
             for p in paths:
                 if (not os.path.isdir(p) or path_sensitive(p)
+                        or perm_denied(live, p)
                         or (access == "read-write"
                             and not rw_grant_ok(p, CWD))):
                     refused.append(p)
@@ -2883,10 +2920,10 @@ class Handler(BaseHTTPRequestHandler):
                     ok.append(p)
             if ok:
                 q = load_json(PERM_FP, {"folders": []})
-                # file hỏng/thiếu key → qua fallback hết — không crash
+                # file hỏng/thiếu key → qua fallback hết — không crash.
+                # So bằng _perm_path: entry 'home/.env' khớp được literal.
                 q["folders"] = [f for f in (q.get("folders") or [])
-                                if os.path.expanduser(str(f.get("path", "")))
-                                not in ok]
+                                if _perm_path(f.get("path")) not in ok]
                 for p in ok:
                     q["folders"].append({"path": p, "access": access,
                                          "note": note})
@@ -2905,11 +2942,11 @@ class Handler(BaseHTTPRequestHandler):
             {"skipped": bad} if bad else None)
 
     def _h_remove_permission(self, data):
-        p = os.path.expanduser(str(data.get("path", "")).strip())
+        p = _perm_path(str(data.get("path", "")).strip())
         def _apply(p=p):
             q = load_json(PERM_FP, {"folders": []})
             q["folders"] = [f for f in (q.get("folders") or [])
-                            if os.path.expanduser(str(f.get("path", ""))) != p]
+                            if _perm_path(f.get("path")) != p]
             save_json(PERM_FP, q)
             gen_sandbox_profile()   # thu hồi cũng phải regen
             perm_dirty[0] = True        # F-015: respawn não ở prompt kế

@@ -7,7 +7,9 @@ sandbox escape. Module thuần hàm, không state, chỉ import os.
 
 Tên underscore bắt buộc: file gạch ngang (gen-sandbox.py) không import
 được — module dùng chung phải import được bình thường."""
+import json
 import os
+import tempfile
 
 # Folder NHẠY CẢM không được cấp quyền dù request hợp lệ — card xác nhận
 # không bảo vệ được người bấm đại "Đồng ý": khoá SSH/cloud, keychain,
@@ -103,3 +105,73 @@ def rw_grant_ok(p, cwd):
     wdirs = [os.path.realpath(os.path.join(cwdl, *d.split("/")))
              for d in ("workspace", ".devin/skills", ".logs")]
     return any(rpl == w or rpl.startswith(w + os.sep) for w in wdirs)
+
+# ---------- permissions.json: special-path + forward-compat + deny ----------
+
+# Path trừu tượng trong permissions.json resolve TẠI executor — pack/
+# portal ghi "home" thay "~", "tmp" thay đường tạm riêng của nền, không
+# cần biết OS. Nhận cả token đơn ("home") lẫn prefix ("home/.env",
+# "project-roots/data"); mọi path khác trả nguyên để expanduser xử lý.
+_SPECIAL_BASES = {
+    "home": lambda cwd: os.path.expanduser("~"),
+    "tmp": lambda cwd: tempfile.gettempdir(),
+    "workspace": lambda cwd: os.path.join(os.path.abspath(cwd),
+                                          "workspace"),
+    "project-roots": lambda cwd: os.path.abspath(cwd),
+}
+
+def resolve_special_path(raw, cwd):
+    s = str(raw or "").strip()
+    parts = s.replace("\\", "/").split("/")
+    base = _SPECIAL_BASES.get(parts[0].lower())
+    if base is None:
+        return s
+    root = base(cwd)
+    return os.path.join(root, *parts[1:]) if len(parts) > 1 else root
+
+def load_perm_entries(fp, cwd):
+    """Đọc permissions.json forward-compat: entry có field/access lạ
+    (schema tương lai — ví dụ access:"teleport") không được giết load
+    cũng không được ngầm thành allow — gom vào `unknown` để caller warn
+    một lần. Trả (entries, unknown); entry:
+    {"path": <đã resolve special + expanduser>, "access", "raw"} với
+    access ∈ read|read-write|deny."""
+    try:
+        perm = json.load(open(fp, encoding="utf-8-sig"))
+    except Exception:
+        return [], []
+    entries, unknown = [], []
+    for f in perm.get("folders") or []:
+        if not isinstance(f, dict):
+            unknown.append(f)
+            continue
+        acc = str(f.get("access", ""))
+        raw = str(f.get("path", "")).strip()
+        extra = set(f) - {"path", "access", "note", "granted_at", "by"}
+        if acc not in ("read", "read-write", "deny") or not raw or extra:
+            unknown.append(f)
+            continue
+        entries.append({
+            "path": os.path.expanduser(resolve_special_path(raw, cwd)),
+            "access": acc, "raw": raw})
+    return entries, unknown
+
+def perm_denied(entries, p):
+    """deny-entry thắng mọi allow: p trùng hoặc nằm TRONG một path deny.
+    Chỉ so một chiều — grant folder CHA của deny-path vẫn hợp lệ, deny
+    carve ra ở enforcement (gen-sandbox emit rule deny riêng, Seatbelt
+    deny thắng allow bất kể thứ tự)."""
+    try:
+        rpl = os.path.realpath(os.path.expanduser(str(p))).lower()
+    except (OSError, ValueError):
+        return True                    # không resolve được → fail-closed
+    for e in entries:
+        if e.get("access") != "deny":
+            continue
+        try:
+            d = os.path.realpath(e["path"]).lower()
+        except (OSError, ValueError, KeyError):
+            continue
+        if rpl == d or rpl.startswith(d + os.sep):
+            return True
+    return False

@@ -1,5 +1,6 @@
 {
-  "description": "Folders the assistant may read/write. workspace/ and ai-assistant/ are always allowed. Manage via portal or ask the assistant.",
+  "version": 1,
+  "description": "Folders the assistant may read/write. workspace/ and ai-assistant/ are always allowed. access: read | read-write | deny — a deny entry wins over every allow (carve-out at enforcement). Special path tokens resolve on this machine: home, tmp, workspace, project-roots (e.g. \"home/.env\"). Entries with unknown fields/access are ignored (forward-compat). Manage via portal or ask the assistant.",
   "folders": [
     {
       "path": "~/Downloads",
