@@ -40,8 +40,7 @@ Vá consent + guard trước khi mọi tính năng khác đặt lên nó.
 
 - [x] `no-llm-macro` **ph-02** — chip gợi ý "lưu thành công cụ".
 - [x] `trust-harness` **ph-02** — skill-verify endpoint.
-- [ ] `trust-harness` **ph-04** — quyền 15 phút (card-UI chạy SAU
-  consent-learns 02 để khỏi đạp nhau ở `.perm` render).
+- [x] `trust-harness` **ph-04** — quyền 15 phút (task grants).
 - [~] **`261127-0026-phong-van-upgrade`** — buổi phỏng vấn theo D1–D8;
   prose, độc lập. Giữ tính trò chuyện khám phá (ràng buộc chủ).
 - [~] **`261130-0956-win-portable-python`** — bỏ exe PyInstaller,

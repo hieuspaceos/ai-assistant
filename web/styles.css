@@ -328,6 +328,14 @@ main { flex: 1; display: flex; flex-direction: column; min-width: 0; padding: va
   background: var(--color-accent-soft); color: var(--color-accent-deep);
   font-weight: 600; font-size: var(--text-sm); text-decoration: none; }
 #update-banner:hover { text-decoration: underline; }
+#grant-chip { display: flex; gap: 10px; align-items: center;
+  justify-content: center; padding: 6px 12px;
+  background: #fff7e0; color: #8a5a00;
+  font-size: var(--text-sm); border-bottom: 1px solid #ecd9a0; }
+#grant-chip button { background: none; border: 1px solid #c99a2e;
+  color: #8a5a00; border-radius: 6px; padding: 1px 10px;
+  font-size: var(--text-sm); cursor: pointer; }
+#grant-chip button:hover { background: #f3e3b8; }
 
 /* ---- Kết nối ứng dụng + Folder được phép ---- */
 .app-row {

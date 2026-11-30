@@ -31,6 +31,7 @@ const I18N = {
     extTitle: 'Trạng thái cánh tay trình duyệt (extension Trợ Lý AI)',
     extOn: 'Đã nối trình duyệt', extOff: 'Chưa nối trình duyệt',
     extStale: 'Extension bản cũ', updateNew: 'Có bản mới {v} — bấm để tải',
+    grantChip: '⚡ Đang tự cho phép — còn ~{m} phút', grantRevoke: 'Thu hồi',
     extUpdateHint: 'Extension đang là bản {cur}, bản mới nhất là {exp} — tải file troly mới rồi gỡ extension cũ và Load unpacked lại trong brave://extensions.',
     settings: 'Cài đặt', closeTitle: 'Đóng',
     brainTitle: 'Bộ não của trợ lý',
@@ -153,6 +154,7 @@ const I18N = {
     extTitle: 'Browser arm status (Trợ Lý AI extension)',
     extOn: 'Browser connected', extOff: 'Browser not connected',
     extStale: 'Extension outdated', updateNew: 'New version {v} — click to download',
+    grantChip: '⚡ Auto-allowing — ~{m} min left', grantRevoke: 'Revoke',
     extUpdateHint: 'Extension is v{cur}, latest is v{exp} — download the new troly file, then remove and re-load the extension at brave://extensions.',
     settings: 'Settings', closeTitle: 'Close',
     brainTitle: 'Assistant brain',
@@ -1083,6 +1085,33 @@ async function checkForUpdate() {
   } catch { /* mất mạng thì thôi — portal local vẫn dùng bình thường */ }
 }
 checkForUpdate();
+
+/* ---- task grants chip (trust-harness ph-04) ----
+   Học viên bấm "Cho phép trong tác vụ này" trên card → quyền tự-cho ~
+   15 phút phải NHÌN THẤY được: chip vàng đếm ngược + nút Thu hồi.
+   Poll 30s là đủ — không cần đếm từng giây. */
+async function renderGrants() {
+  try {
+    const d = await (await bfetch(BRIDGE_URL + '/api/grants')).json();
+    const g = (d && d.grants) || [];
+    const chip = $('#grant-chip');
+    if (!g.length) { chip.hidden = true; return; }
+    const left = Math.max(...g.map(x => x.left || 0));
+    $('#grant-chip-text').textContent =
+      t('grantChip').replace('{m}', Math.ceil(left / 60));
+    chip.hidden = false;
+  } catch { /* bridge mất — giữ trạng thái hiện tại */ }
+}
+$('#grant-revoke').onclick = async () => {
+  try {
+    await bfetch(BRIDGE_URL + '/api/grants/revoke', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: '{}'});
+  } catch {}
+  $('#grant-chip').hidden = true;
+};
+setInterval(renderGrants, 30000);
+renderGrants();
 
 /* ---- Cài đặt: kết nối app + folder được phép — gom vào nút ⚙ cuối sidebar ---- */
 const settingsOverlay = $('#settings-overlay');

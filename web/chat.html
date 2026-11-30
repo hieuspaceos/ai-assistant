@@ -301,6 +301,8 @@ const STR = {
     denyPfx: 'Trợ lý không làm được việc này — luật công ty chặn: ',
     permExpire: 'tự hết hạn sau ', permExpired: 'hết hạn — nhờ trợ lý lại nhé',
     permDontAsk: 'Lần sau đừng hỏi chuyện này',
+    permTask: 'Cho phép trong tác vụ này',
+    permTaskCfm: 'Trong ~15 phút, việc kiểu này không hỏi lại — bấm lần nữa để xác nhận',
     permAdviceBlock: 'Trợ lý phụ nghĩ việc này đáng cân nhắc: ',
     permAdviceAsk: 'Trợ lý phụ gợi ý bạn đọc kỹ: ',
     undoChip: 'đã đụng {n} file', undoBtn: '↩ Hoàn tác',
@@ -324,6 +326,8 @@ const STR = {
     denyPfx: 'The assistant cannot do this — blocked by company policy: ',
     permExpire: 'expires in ', permExpired: 'expired — ask the assistant again',
     permDontAsk: "Don't ask this again",
+    permTask: 'Allow for this task',
+    permTaskCfm: 'For ~15 minutes, this kind of action won\'t ask again — click once more to confirm',
     permAdviceBlock: 'The helper advisor thinks this is worth reconsidering: ',
     permAdviceAsk: 'The helper advisor suggests reading carefully: ',
     undoChip: 'touched {n} files', undoBtn: '↩ Undo',
@@ -532,9 +536,19 @@ function addPerm(ev) {
        : [{name: S.noOpt, optionId: '__cancel__'}]);
   opts.forEach((o, i) => {
     const b = document.createElement('button');
-    b.textContent = o.name;
+    // ph-04: option ảo __task_grant__ do bridge inject — i18n tại đây
+    // thay vì tin chuỗi do bridge/agent gửi
+    b.textContent = o.optionId === '__task_grant__' ? S.permTask : o.name;
     if (i === 0 && !ev.native) b.className = 'primary';
     b.onclick = async () => {
+      // "Cho phép trong tác vụ" = quyền RỘNG hơn một lần → hai bước:
+      // bấm lần 1 đổi nhãn thành giải thích + yêu cầu xác nhận, bấm
+      // lần 2 mới gửi (spec: confirm tường minh, không gộp vào Đồng ý)
+      if (o.optionId === '__task_grant__' && !b.dataset.sure) {
+        b.dataset.sure = '1';
+        b.textContent = S.permTaskCfm;
+        return;
+      }
       d.remove();
       // bridge giờ siết respond: id không còn pending → 404 (card replay từ
       // history, hoặc lượt đã đóng). Báo nhẹ thay vì im lặng gửi lệnh vô nghĩa.

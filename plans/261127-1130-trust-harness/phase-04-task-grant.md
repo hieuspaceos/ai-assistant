@@ -104,3 +104,23 @@ Khi não xin quyền lần sau với tool_call tương đương:
   lại; revoke → hỏi lại; `/api/new-task` → grant mất; pattern khớp
   cmd_deny → vẫn bị chặn dù có grant.
 - Không ghi gì vào `exec-allowlist.json` (assert file mtime đứng).
+
+## Đã làm (session này)
+
+- `task_grants` dict memory + `GRANT_TTL=900` (`TROLY_GRANT_TTL` cho
+  test); `_grant_key` = kind+exe+folder (KHÔNG full argv, KHÔNG `*`);
+  `_grant_hit` lazy-sweep. Grant match đứng ĐÚNG precedence:
+  org → standing → **grant** → exec-allowlist → card.
+- Nút thứ hai `__task_grant__` inject vào card (chat-only; card
+  native macOS giữ allow_once — spec). `_h_respond`: bấm → ghi grant
+  memory + trả `_pick_allow` thật cho não, audit `allow:grant15`;
+  auto-hit sau đó audit `who=grant` + `perm:auto grant:<key>`.
+- `GET /api/grants` + `POST /api/grants/revoke`; `/api/new-task` clear.
+- UI: chat.html nút i18n `permTask` + 2-bước xác nhận (`permTaskCfm`);
+  app.js + index.html chip vàng `#grant-chip` đếm ngược + Thu hồi,
+  poll `/api/grants` 30s.
+- Port ps1 đầy đủ: `$script:TaskGrants`, `Get-GrantKey`/`Test-GrantHit`,
+  inject option, respond nhánh grant, 2 route, clear new-task.
+- `tests/test-task-grant.py` 30 check PASS (live loop: card→grant→
+  auto-pass→pattern-khác-vẫn-hỏi→revoke→new-task-mất + assert
+  exec-allowlist.json không bị đụng). Gates: grants/revoke → OPEN_OK.

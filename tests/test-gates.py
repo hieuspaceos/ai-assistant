@@ -58,6 +58,7 @@ OPEN_OK = {
     "/api/undo":             "hoàn tác = ghi lại file trong cùng vùng não đã có quyền ghi (workspace + read-write grants) — quyền ngang file-write; file tạo-mới → .trash không xoá hẳn; used-flag + 409 khi lượt đang chạy chặn trả đè",
     "/api/repeat-dismiss":   "no-llm-macro ph-02: ghi key vào .logs/repeat-dismissed.json — file log nội bộ (agent vốn ghi được .logs), cap 200 entry, key sanitize ≤200 chars; không đụng file người dùng, không đổi quyền",
     "/api/skills-sync":      "keep-moat ph-02: merge pack community/ vào .devin/skills — CHỈ THÊM không đè (skill tự tạo an toàn), nguồn = pack trong release zip đã verify ed25519 (không phải input mạng); recipes append idempotent — quyền ngang file-write trong .devin agent vốn có",
+    "/api/grants/revoke":    "trust-harness ph-04: xoá task_grants trong memory bridge — THU HỒI quyền không thể leo quyền; kẻ xấu gọi xấu nhất là card xin phép hỏi lại (fail-closed về mặc định an toàn)",
 }
 
 fail = False

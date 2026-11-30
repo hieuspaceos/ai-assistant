@@ -886,6 +886,17 @@ def is_local_origin(origin):
 # Card xin phép chỉ được trả lời khi đang pending — /api/respond trước
 # đây nhận id/optionId tuỳ ý → ai có token cũng tự duyệt thay học viên.
 perm_pending = {}         # id -> {"options": set(optionId), "ts": epoch}
+# Task grants (trust-harness ph-04) — "cho phép trong tác vụ này":
+# quyền có HẠN sống CHỈ trong memory bridge (KHÔNG ghi
+# exec-allowlist.json — đó là quyết định bền của chủ máy); restart
+# bridge = mất sạch; "Việc mới" (/api/new-task) = clear. Vùng giữa
+# giữa allow_once (bấm 20 lần/tác vụ) và allowlist (bền mãi).
+task_grants = {}          # grant_key -> expires_epoch
+GRANT_TTL = 900
+try:
+    GRANT_TTL = max(10, int(os.environ.get("TROLY_GRANT_TTL", "900")))
+except ValueError:
+    pass
 # consent-learns ph-06 — always-on groundwork: mỗi task có `source`
 # (enum) + `grant` nullable {created_by, grant_scope, expires}.
 # Scheduler/watch/beacon sau này chạy bằng grant của NGƯỜI TẠO, không
@@ -1007,6 +1018,53 @@ def _allow_match(tc, title):
         if m is not None:
             return m
     return None
+
+def _grant_key(tc, title):
+    """Key ổn định cho task grant (ph-04) — HẸP NHẤT có thể:
+    kind + executable + folder đích. KHÔNG dùng full argv (tham số đổi
+    mỗi call → match trượt) và KHÔNG '*' toàn cục (grant vô hình 15').
+
+    - kind: tc.kind (read/edit/execute…)
+    - exe: token đầu của cmd/command trong rawInput (basename) — exec
+      "python3 a.py" và "python3 b.py" cùng grant; "rm" khác grant.
+    - dir: folder chứa path đích (locations[0] / rawInput path*) —
+      edit vào folder A không mở quyền cho folder B. Không có path →
+      "" (chỉ khớp request cùng không-path)."""
+    kind = str(tc.get("kind") or "other")[:40]
+    exe, d = "", ""
+    raw = tc.get("rawInput")
+    if isinstance(raw, dict):
+        for k in ("cmd", "command"):
+            v = raw.get(k)
+            if isinstance(v, str) and v.strip():
+                exe = os.path.basename(v.strip().split()[0])[:60]
+                break
+        for k in ("path", "filePath", "file_path", "dir", "directory"):
+            v = raw.get(k)
+            if isinstance(v, str) and v.strip():
+                p = os.path.normpath(os.path.expanduser(v.strip()))
+                d = p if os.path.isdir(p) else os.path.dirname(p)
+                break
+    locs = tc.get("locations")
+    if not d and isinstance(locs, list) and locs \
+            and isinstance(locs[0], dict):
+        p = os.path.normpath(str(locs[0].get("path") or ""))
+        d = p if os.path.isdir(p) else os.path.dirname(p)
+    return "|".join((kind, exe, d[:200]))
+
+def _grant_hit(tc, title):
+    """Grant còn hạn khớp key → trả key (lazy sweep hết hạn luôn).
+    path_guard/quyền folder KHÔNG bị grant nới — grant chỉ gộp card,
+    kiểm folder vẫn chạy riêng ở enforcement point."""
+    k = _grant_key(tc, title)
+    now = time.time()
+    exp = task_grants.get(k)
+    if exp is None:
+        return None
+    if exp <= now:
+        del task_grants[k]
+        return None
+    return k
 
 # Hộp thoại native hiện TỪNG CÁI — onboarding phát 4-5 card cùng lúc,
 # dialog chồng lên nhau trên màn hình gây rối (F-006). Card được tạo
@@ -1855,6 +1913,35 @@ class Acp:
                     except Exception:
                         pass
                     return
+            # Task grants (trust-harness ph-04): học viên bấm "Cho phép
+            # trong tác vụ này" trên card trước → request cùng key
+            # (kind+exe+folder) auto-duyệt ~15 phút, KHÔNG hiện card.
+            # Bậc dưới standing, trên exec-allowlist; org rule deny/ask
+            # đã chạy trước nên grant không nhảy qua luật công ty.
+            gkey = None if org_hit else _grant_hit(tc, title)
+            if gkey is not None:
+                pick = _pick_allow(opts)
+                broadcast({"t": "perm:auto", "title": title,
+                           "pattern": "grant:" + gkey})
+                _audit_consent(m["id"], "perm", title, "grant", None,
+                               "allow:" + str(pick) if pick is not None
+                               else "grant-no-opt",
+                               _perm_bind(tc, title), tsrc,
+                               task_grant[0])
+                try:
+                    if pick is not None:
+                        self.send({"jsonrpc": "2.0", "id": m["id"],
+                                   "result": {"outcome": {
+                                       "outcome": "selected",
+                                       "optionId": pick}}})
+                    else:
+                        self.send({"jsonrpc": "2.0", "id": m["id"],
+                                   "error": {"code": -32602,
+                                             "message": "không có "
+                                             "option duyệt"}})
+                except Exception:
+                    pass
+                return
             # exec allowlist (content-guard ph-3): lệnh khớp glob trong
             # .devin/exec-allowlist.json → auto-duyệt, KHÔNG hiện card.
             # Đây là ask=on-miss của GoClaw: giảm consent fatigue khi
@@ -2077,10 +2164,13 @@ def _perm_card_open(acp_obj, mid, tc, opts, title, org_hit, tsrc,
         dup = (mid in perm_pending or mid in local_pending)
         if not dup and not native_full:
             perm_pending[mid] = {
-                "options": {o["optionId"] for o in opts},
+                "options": {o["optionId"] for o in opts}
+                           | ({"__task_grant__"}
+                              if not NATIVE_GATE else set()),
                 "opts": opts, "title": title,
                 "bind": _perm_bind(tc, title),
                 "kind": str(tc.get("kind") or "")[:60],
+                "grant_key": _grant_key(tc, title),
                 "source": tsrc, "grant": grant,
                 "advisor": (adv or {}).get("verdict"),
                 "native": NATIVE_GATE, "proc": None,
@@ -2101,6 +2191,14 @@ def _perm_card_open(acp_obj, mid, tc, opts, title, org_hit, tsrc,
     ev_perm = {"t": "perm", "id": mid, "title": title,
                "exp": int(time.time()) + PERM_TTL,
                "options": opts, "native": NATIVE_GATE}
+    if not NATIVE_GATE:
+        # ph-04: nút thứ hai "Cho phép trong tác vụ này" — lựa chọn RIÊNG
+        # (audit-3 M1: một cú "Đồng ý" không được biến thành quyền rộng
+        # hơn ý định). Dialog native chỉ có allow_once — không inject.
+        ev_perm["options"] = list(opts) + [{
+            "optionId": "__task_grant__",
+            "name": "Cho phép trong tác vụ này",
+            "kind": "allow_once"}]
     if org_hit:     # rule "ask": card hiện lý do của luật cty
         ev_perm["why"] = org_hit["why"]
     # verdict đáng chú ý (worth_asking/block_suggestion) → card hiện
@@ -2746,6 +2844,7 @@ class Handler(BaseHTTPRequestHandler):
         "/api/skill-verify":  "_g_skill_verify",
         "/api/doctor":        "_g_doctor",
         "/api/repeat-suggest":"_g_repeat_suggest",
+        "/api/grants":        "_g_grants",
     }
     POST_ROUTES = {
         "/api/prompt":        "_h_prompt",
@@ -2779,6 +2878,7 @@ class Handler(BaseHTTPRequestHandler):
         "/api/undo":          "_h_undo",
         "/api/repeat-dismiss":"_h_repeat_dismiss",
         "/api/skills-sync":   "_h_skills_sync",
+        "/api/grants/revoke": "_h_grants_revoke",
     }
 
     def do_GET(self):
@@ -3655,6 +3755,29 @@ class Handler(BaseHTTPRequestHandler):
         # đè; nguồn = pack trong bản cài đã qua verify ed25519.
         self._json({"ok": True, "added": _merge_community_pack()})
 
+    def _g_grants(self):
+        # Chip portal "⚡ Đang cho phép tự động" (ph-04) — học viên phải
+        # NHÌN THẤY mình đang cho phép gì (điểm khác then chốt với
+        # allowlist vô hình). Trả key rút gọn + giây còn lại.
+        now = time.time()
+        out = [{"key": k, "left": int(e - now)}
+               for k, e in task_grants.items() if e > now]
+        self._json({"ok": True, "grants": out})
+
+    def _h_grants_revoke(self, data):
+        # Nút "Thu hồi" — xoá hết grant ngay. OPEN_OK: thu hồi quyền
+        # không thể làm hại; xấu nhất là card hỏi lại.
+        n = len(task_grants)
+        task_grants.clear()
+        try:
+            _audit_consent(0, "local", "thu hồi quyền tác vụ",
+                           "button", None,
+                           "grant_revoke:" + str(n), None,
+                           task_source[0], None)
+        except Exception:
+            pass
+        self._json({"ok": True, "revoked": n})
+
     def _h_cancel(self, data):
         # Nút "Dừng" trong chat: não đang chạy lượt → notification
         # session/cancel chuẩn ACP (không id). Không có lượt → ok
@@ -3679,6 +3802,8 @@ class Handler(BaseHTTPRequestHandler):
             if locked:
                 turn_gen[0] += 1
                 run_id[0] += 1
+                task_grants.clear()   # ph-04 — "tác vụ" kết thúc khi
+                                      # hội thoại kết thúc
         if not locked:
             self._json({"err": "trợ lý đang xử lý câu trước"}, 409); return
         ok = False
@@ -3818,14 +3943,25 @@ class Handler(BaseHTTPRequestHandler):
                         "màn hình máy bạn"}, 403); return
         if not valid:
             self._json({"err": "lựa chọn không hợp lệ"}, 400); return
+        granted = False
         if oid == "__cancel__":
             # học viên từ chối / card không có nút nào → báo cancel cho agent
             payload = {"jsonrpc": "2.0", "id": rid,
                        "error": {"code": -32800, "message": "học viên không đồng ý"}}
         else:
+            send_oid = oid
+            if oid == "__task_grant__":
+                # ph-04 — ghi grant memory ~15' rồi trả allow_once thật
+                # (não không biết optionId ảo). Grant CHỈ memory: không
+                # đụng exec-allowlist.json (audit-3 M1).
+                task_grants[rec.get("grant_key") or
+                            _grant_key({}, rec.get("title") or "")] \
+                    = time.time() + GRANT_TTL
+                send_oid = _pick_allow(rec.get("opts") or []) or oid
+                granted = True
             payload = {"jsonrpc": "2.0", "id": rid,
                        "result": {"outcome": {"outcome": "selected",
-                                              "optionId": oid}}}
+                                              "optionId": send_oid}}}
         # cancel từ chat: giết luôn hộp thoại native đang mở (nếu có)
         p = rec.get("proc")
         if p is not None:
@@ -3835,7 +3971,8 @@ class Handler(BaseHTTPRequestHandler):
                 pass
         _audit_consent(rid, "perm", rec.get("title") or "", "button",
                        rec.get("ts"), "deny" if oid == "__cancel__"
-                       else "allow:" + str(oid), rec.get("bind"),
+                       else ("allow:grant15" if granted
+                             else "allow:" + str(oid)), rec.get("bind"),
                        rec.get("source", "user"), rec.get("grant"), rec.get("advisor"))
         if oid != "__cancel__" and data.get("remember"):
             _standing_add(rec)

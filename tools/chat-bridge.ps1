@@ -213,6 +213,16 @@ $MaxEvents = 3000
 # Card xin phép chỉ được trả lời khi đang pending — giống chat-bridge.py:
 # /api/respond trước đây nhận id/optionId tuỳ ý → tự duyệt thay học viên.
 $script:PermPending = @{}      # id -> @{ options = @(optionId); ts = epoch }
+# Task grants (trust-harness ph-04) — "cho phép trong tác vụ này":
+# quyền có HẠN sống CHỈ trong memory bridge (KHÔNG ghi
+# exec-allowlist.json); restart bridge = mất sạch; "Việc mới" = clear.
+$script:TaskGrants = @{}       # grant_key -> expires_epoch (unix sec)
+$GrantTtl = 900
+try {
+    if ($env:TROLY_GRANT_TTL) {
+        $GrantTtl = [Math]::Max(10, [int]$env:TROLY_GRANT_TTL)
+    }
+} catch {}
 # parity ph-06 — always-on groundwork: task.source (enum) + grant
 # {created_by, grant_scope, expires} — cron chạy bằng grant của NGƯỜI
 # TẠO, không phải principal mới. /api/prompt set mỗi lượt.
@@ -398,6 +408,51 @@ function Test-StandingMatch($rules, $bind, $kind) {
         return $r
     }
     return $null
+}
+function Get-GrantKey($tc, $title) {
+    # parity _grant_key py (ph-04) — key HẸP: kind + exe + folder đích;
+    # KHÔNG full argv, KHÔNG '*' toàn cục.
+    $kind = "$($tc.kind)"; if (-not $kind) { $kind = "other" }
+    if ($kind.Length -gt 40) { $kind = $kind.Substring(0,40) }
+    $exe = ""; $d = ""
+    $raw = $tc.rawInput
+    if ($raw) {
+        foreach ($k in @("cmd","command")) {
+            $v = [string]$raw.$k
+            if ($v -and $v.Trim()) {
+                $exe = [IO.Path]::GetFileName(($v.Trim() -split '\s+')[0])
+                if ($exe.Length -gt 60) { $exe = $exe.Substring(0,60) }
+                break
+            }
+        }
+        foreach ($k in @("path","filePath","file_path","dir","directory")) {
+            $v = [string]$raw.$k
+            if ($v -and $v.Trim()) {
+                try {
+                    $p = [IO.Path]::GetFullPath($v.Trim())
+                    $d = if (Test-Path $p -PathType Container) { $p } else { [IO.Path]::GetDirectoryName($p) }
+                } catch {}
+                break
+            }
+        }
+    }
+    if (-not $d -and $tc.locations -and $tc.locations.Count -and $tc.locations[0].path) {
+        try {
+            $p = [IO.Path]::GetFullPath([string]$tc.locations[0].path)
+            $d = if (Test-Path $p -PathType Container) { $p } else { [IO.Path]::GetDirectoryName($p) }
+        } catch {}
+    }
+    if ($d.Length -gt 200) { $d = $d.Substring(0,200) }
+    return ($kind + "|" + $exe + "|" + $d)
+}
+function Test-GrantHit($tc, $title) {
+    # parity _grant_hit py — grant còn hạn khớp key → trả key; lazy sweep.
+    $k = Get-GrantKey $tc $title
+    $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+    $exp = $script:TaskGrants[$k]
+    if ($null -eq $exp) { return $null }
+    if ($exp -le $now) { $script:TaskGrants.Remove($k); return $null }
+    return $k
 }
 function Add-StandingRule($rec) {
     # parity _standing_add py — tick "đừng hỏi" + duyệt → ghi rule kèm
@@ -1178,6 +1233,34 @@ function Drain-Queue {
                         continue
                     }
             }
+            # Task grants (parity ph-04): nút "Cho phép trong tác vụ
+            # này" trên card trước → request cùng key (kind+exe+folder)
+            # auto-duyệt ~15', KHÔNG hiện card. Bậc dưới standing,
+            # trên exec-allowlist; org rule đã chạy trước.
+            $gkey = $null
+            if (-not $orgHit) { $gkey = Test-GrantHit $tc $ttl }
+            if ($null -ne $gkey) {
+                $gpick = $null
+                foreach ($o in $opts) {
+                    if ([string]$o.kind -match '^(?i)allow') { $gpick = $o.optionId; break }
+                }
+                if ($null -eq $gpick -and $opts.Count) { $gpick = $opts[0].optionId }
+                Push-Event ([ordered]@{ t = "perm:auto"; title = $ttl
+                    pattern = ("grant:" + $gkey) })
+                Write-ConsentAudit $m.id "perm" $ttl "grant" 0 `
+                    $(if ($null -ne $gpick) { "allow:$gpick" } else { "grant-no-opt" }) `
+                    (Get-PermBind $tc $ttl) $tsrc $script:TaskGrant
+                try {
+                    if ($null -ne $gpick) {
+                        Send-Acp ([ordered]@{ jsonrpc = "2.0"; id = $m.id
+                            result = @{ outcome = @{ outcome = "selected"; optionId = $gpick } } })
+                    } else {
+                        Send-Acp ([ordered]@{ jsonrpc = "2.0"; id = $m.id
+                            error = @{ code = -32602; message = "không có option duyệt" } })
+                    }
+                } catch {}
+                continue
+            }
             # exec allowlist (parity content_guard): lệnh khớp glob trong
             # .devin/exec-allowlist.json → auto-duyệt không card. Denylist
             # metachar lọc pattern độc (file bị sửa tay). Rule "ask" thì
@@ -1230,11 +1313,12 @@ function Drain-Queue {
             if ($script:PermPending.Count -ge $PermMax) { $script:PermPending.Clear() }
             $permTs = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
             $script:PermPending[[string]$m.id] = @{
-                options = $optIds
+                options = @($optIds) + @("__task_grant__")
                 opts = $opts
                 title = $ttl
                 bind = (Get-PermBind $tc $ttl)
                 kind = [string]$tc.kind
+                grant_key = (Get-GrantKey $tc $ttl)
                 source = $tsrc
                 grant = $script:TaskGrant
                 ts = $permTs
@@ -1243,7 +1327,13 @@ function Drain-Queue {
                 t = "perm"; id = $m.id
                 title = $ttl
                 exp = $permTs + $PermTtl
-                options = $opts
+                # ph-04: nút thứ hai "Cho phép trong tác vụ này" — lựa
+                # chọn RIÊNG (audit-3 M1: một cú "Đồng ý" không được
+                # biến thành quyền rộng hơn ý định)
+                options = @($opts) + @([ordered]@{
+                    optionId = "__task_grant__"
+                    name = "Cho phép trong tác vụ này"
+                    kind = "allow_once" })
             }
             if ($orgHit) { $evPerm.why = $orgHit.why }   # rule "ask": card hiện lý do luật cty
             Push-Event $evPerm
@@ -2768,6 +2858,8 @@ try {
                 } else {
                     $script:PromptBusy = $true
                     $script:RunId += 1
+                    $script:TaskGrants.Clear()   # ph-04 — "tác vụ" kết
+                                               # thúc khi hội thoại kết thúc
                     $ok = $false
                     try {
                         # "cleared" phải đi TRƯỚC khi PromptBusy mở (ready
@@ -2999,6 +3091,26 @@ try {
                 # parity _h_skills_sync — nạp skill cộng đồng mới sau
                 # update release; chỉ thêm, không đè.
                 Send-Json $ctx @{ ok = $true; added = Merge-CommunityPack }
+            }
+            elseif ($ctx.Request.HttpMethod -eq "GET" -and $path -eq "/api/grants") {
+                # parity _g_grants — chip "⚡ Đang cho phép tự động":
+                # học viên phải NHÌN THẤY mình đang cho phép gì.
+                $now3 = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+                $gl = @()
+                foreach ($k in @($script:TaskGrants.Keys)) {
+                    $e = $script:TaskGrants[$k]
+                    if ($e -gt $now3) { $gl += @{ key = $k; left = [int]($e - $now3) } }
+                }
+                Send-Json $ctx @{ ok = $true; grants = @($gl) }
+            }
+            elseif ($ctx.Request.HttpMethod -eq "POST" -and $path -eq "/api/grants/revoke") {
+                # parity _h_grants_revoke — nút "Thu hồi": xoá hết grant
+                # ngay. OPEN_OK: thu hồi quyền không thể làm hại.
+                $n = $script:TaskGrants.Count
+                $script:TaskGrants.Clear()
+                try { Write-ConsentAudit 0 "local" "thu hồi quyền tác vụ" `
+                    "button" 0 ("grant_revoke:" + $n) $null $script:TaskSource $null } catch {}
+                Send-Json $ctx @{ ok = $true; revoked = $n }
             }
             elseif ($ctx.Request.HttpMethod -eq "GET" -and $path -eq "/api/doctor") {
                 # parity _g_doctor — checklist nằm trong tools/doctor.py
@@ -3339,8 +3451,25 @@ try {
                     Send-Json $ctx @{ err = "lựa chọn không hợp lệ" } 400
                 } else {
                     $script:PermPending.Remove($key)     # one-shot, không replay
+                    $granted = $false
+                    $sendOid = [string]$body.optionId
+                    if ($oid -eq "__task_grant__") {
+                        # ph-04 — ghi grant memory ~15' rồi trả allow_once
+                        # thật (não không biết optionId ảo); KHÔNG đụng
+                        # exec-allowlist.json (audit-3 M1).
+                        $gk = if ($rec.grant_key) { $rec.grant_key } `
+                              else { Get-GrantKey @{} $rec.title }
+                        $script:TaskGrants[$gk] =
+                            [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() + $GrantTtl
+                        foreach ($o in $rec.opts) {
+                            if ([string]$o.kind -match '^(?i)allow') { $sendOid = $o.optionId; break }
+                        }
+                        $granted = $true
+                    }
                     Write-ConsentAudit $key "perm" $rec.title "button" $rec.ts `
-                        ($(if ($body.optionId -eq "__cancel__") { "deny" } else { "allow:" + [string]$body.optionId })) `
+                        ($(if ($oid -eq "__cancel__") { "deny" }
+                           elseif ($granted) { "allow:grant15" }
+                           else { "allow:" + $oid })) `
                         $rec.bind $rec.source $rec.grant
                     if ($body.optionId -ne "__cancel__" -and $body.remember) {
                         Add-StandingRule $rec
@@ -3354,7 +3483,7 @@ try {
                     } else {
                         $payload = [ordered]@{
                             jsonrpc = "2.0"; id = $body.id
-                            result = @{ outcome = @{ outcome = "selected"; optionId = $body.optionId } }
+                            result = @{ outcome = @{ outcome = "selected"; optionId = $sendOid } }
                         }
                     }
                     try { if (-not $script:AcpDead -and (Test-BrainAlive)) { Send-Acp $payload } } catch {}
