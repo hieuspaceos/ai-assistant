@@ -70,7 +70,10 @@ def _p_fs_op(self, d):
   khác per-course `.trash` của delete-lesson.
 - `tool` runner: cwd khoá trong repo; `scrub_env`; giới hạn output
   64KB; **không shell** — argv list thuần.
-- `test-gates.py`: thêm `/api/fs-op` POST + token; `test-deny-parity`:
+- **Phụ thuộc (audit 27-11):** `/api/fs-op` là write surface mới —
+  nếu `consent-harden` phase-06 (consents.jsonl) land trước, fs-op
+  phải ghi audit row vào cùng file; nếu land sau, mở TODO log lại.
+- `tests/test-gates.py`: thêm `/api/fs-op` POST + token; `test-deny-parity`:
   `rm -rf`, `../`, symlink trỏ ra ngoài → deny.
 
 ## `web/app.js` — macro runner
@@ -105,8 +108,23 @@ async function runSteps(wf, inputs) {
 - **`tool` là backdoor nếu lỏng** → allowlist = chỉ file `.py` trong
   `tools/` + `cmd_deny` filter argv + không shell. Đây là phần rủi ro
   nhất của phase — review kỹ trước khi merge.
+- **`tool` không chạy được trên máy không-Python (audit 27-11 v4):**
+  máy Windows ps1-runtime (source-mode) không có `.venv/bin/python`
+  — step `tool` phải degrade về op `prompt` (não tự chạy) hoặc
+  runner ps1 riêng. **Bổ sung 30-11 (win-portable):** thứ tự resolve
+  interpreter phải đi theo priority mới của AGENTS.md — `python\python.exe`
+  (bundle portable) → `.venv\Scripts\python.exe` → `py`/`python` hệ thống;
+  chỉ khi cả 3 vắng mới degrade về `prompt`. Máy portable sau khi
+  win-portable land là có-Python → tool-op chạy được, chỉ source-install
+  cũ mới cần degrade.
 - `delete` → `.trash` phải dùng cùng helper với delete-lesson (tên
-  đích + timestamp, không ghi đè).
+  đích + timestamp, không ghi đè). **Guard thêm (audit v4):**
+  fs-op `delete` phải từ chối path nằm trong `.trash/` chính nó —
+  xoá-thùng-rác là ops riêng, không phải step workflow.
+- **ps1 parity (audit v4):** `/api/fs-op` là endpoint mới → port
+  `chat-bridge.ps1` hoặc khai `PY_ONLY_OK` trong test-parity —
+  ghi decision khi implement (tool-op đã degrade trên ps1, nên
+  fs-op trên ps1 chỉ cần copy/move/delete/verify là đủ).
 - Placeholder `{{folder}}` do người gõ → path_guard soi sau fill —
   `~/Downloads/../../etc` phải fail.
 - Step `prompt` trong macro xen giữa step máy: sau prompt xong (event
@@ -115,9 +133,33 @@ async function runSteps(wf, inputs) {
 
 ## Test
 
-- `test-bridges.py`: fs-op copy/move/delete→.trash trong folder
+- `tests/test-bridges.py`: fs-op copy/move/delete→.trash trong folder
   read-write ok; ngoài → 403; `tool` chạy được script allowlist, từ
   chối path khác + argv deny.
 - UI: chạy `nen-anh-web` bằng steps → chips xanh từng step, không
   gọi não (log `.logs/` không có prompt); gỡ 1 step fail → chip đỏ
   đúng step, step sau không chạy.
+
+## Done — <date>
+
+- `tools/path_guard.py`: `perm_allows_write(entries, p, cwd)` — vùng ghi
+  = workspace/ + .devin/skills/ + .logs/ + entry access=read-write;
+  deny-entry chặn trước.
+- `POST /api/fs-op` (chat-bridge.py + .ps1 parity): op copy/copy_tree/
+  move/delete (xoá → `workspace/.trash/fs-op-<ts>/`, từ chối xoá trong
+  .trash) + op `tool` (chỉ tools/*.py của repo, argv không shell +
+  metachar deny + Test-BrainDenied, interpreter portable→.venv→hệ
+  thống, cap 64KB, timeout 120s). Mọi op ghi audit consents.jsonl
+  (who="macro", audit_id="fsop").
+- `tools/gom-file.py` + `tools/nen-anh.py` — script deterministic cho
+  macro (gom theo loại; nén+đổi tên web-safe qua PIL→sips→copy).
+- `web/app.js`: `runMacro`/`runWfStep`/`wfWaitDone` — steps fill
+  {{input}} qua subst; chips ⏳→✓/✗; step lỗi → dừng + sendWfFix;
+  badge ⚡ trên card khi steps không chứa op prompt.
+- `workspace/workflows/`: `nen-anh-web` (tool nen-anh + fs.verify) và
+  `gom-downloads` (tool gom-file) đã chuyển sang steps; `tom-tat-tuan`
+  giữ đường prompt.
+- `tests/test-fs-op.py` — 21 check PASS (copy/tree/move trong
+  workspace OK; dst ngoài/read-only/`../` → 403; delete → .trash +
+  từ chối xoá trong .trash; tool lạ/path-trick/metachar → 403;
+  gom-file chạy thật; thiếu token → 401; audit ghi cả deny).

@@ -1218,6 +1218,43 @@ function Test-PermDenied($entries, $p) {
     return $false
 }
 
+function Test-PermWrite($entries, $p) {
+    # parity perm_allows_write py (no-llm-macro ph-01): ghi được khi p
+    # nằm trong vùng writable sẵn (workspace/, .devin/skills/, .logs/)
+    # hoặc dưới entry access=read-write. deny-entry chặn trước.
+    if (Test-PermDenied $entries $p) { return $false }
+    try {
+        $rpl = Resolve-RealPath ([IO.Path]::GetFullPath([string]$p).TrimEnd('\', '/').ToLower())
+        $root = [IO.Path]::GetFullPath($WorkDir).TrimEnd('\', '/').ToLower()
+    } catch { return $false }
+    foreach ($d in @("workspace", ".devin\skills", ".logs")) {
+        $w = Join-Path $root $d
+        if ($rpl -eq $w -or $rpl.StartsWith($w + '\')) { return $true }
+    }
+    foreach ($e in $entries) {
+        if ($e.access -ne "read-write") { continue }
+        try {
+            $g = Resolve-RealPath ([IO.Path]::GetFullPath([string]$e.path).TrimEnd('\', '/').ToLower())
+        } catch { continue }
+        if ($rpl -eq $g -or $rpl.StartsWith($g + '\')) { return $true }
+    }
+    return $false
+}
+
+function Get-ToolInterp {
+    # parity _tool_interp py: bundle portable -> .venv -> he thong
+    foreach ($c in @((Join-Path $WorkDir "python\python.exe"),
+                     (Join-Path $WorkDir ".venv\Scripts\python.exe"),
+                     (Join-Path $WorkDir ".venv\bin\python"))) {
+        if (Test-Path $c) { return $c }
+    }
+    foreach ($c in @("py.exe", "python.exe", "python3.exe", "python3")) {
+        $p = Get-Command $c -ErrorAction SilentlyContinue
+        if ($p) { return $p.Source }
+    }
+    return $null
+}
+
 # ---------- bots.json + nhập bot từ file (parity _g_bots/_h_bot/
 # stage_bot_bundle/confirm_bot_bundle bên chat-bridge.py — audit-6 F5) ----------
 function Get-SlugId($s) {
@@ -2500,6 +2537,95 @@ try {
                     Save-Json $PermFp $q
                 }.GetNewClosure())
                 Send-Json $ctx @{ pending = $rid; msg = "đã gửi thẻ xác nhận vào chat — bấm Đồng ý để có hiệu lực" } 202
+            }
+            elseif ($ctx.Request.HttpMethod -eq "POST" -and $path -eq "/api/fs-op") {
+                # no-llm-macro ph-01 (parity _h_fs_op py): chuỗi bước
+                # file/tool xác định trước, không tốn não. Đích ghi phải
+                # trong vùng Test-PermWrite; deny + sensitive chặn trước;
+                # mọi op ghi audit consents.jsonl.
+                $reader = New-Object System.IO.StreamReader($ctx.Request.InputStream, [System.Text.Encoding]::UTF8)
+                $body = $reader.ReadToEnd() | ConvertFrom-Json
+                $op = [string]$body.op
+                $entries = (Get-PermEntries).entries
+                $w = {
+                    param($p)
+                    $q = Resolve-PermPath ([string]$p).Trim()
+                    if (-not $q) { return $null }
+                    try { $q = Resolve-RealPath ([IO.Path]::GetFullPath($q).TrimEnd('\', '/')) }
+                    catch { return $null }
+                    if ((Test-SensitivePath $q) -or -not (Test-PermWrite $entries $q)) { return $null }
+                    return $q
+                }
+                if ($op -eq "tool") {
+                    $script = [string]$body.script
+                    $args = @($body.args | ForEach-Object { ([string]$_).Substring(0, [Math]::Min(300, [string]$_.Length)) })[0..49]
+                    if ($script -notmatch '^[A-Za-z0-9_-]+\.py$' -or
+                        -not (Test-Path (Join-Path $WorkDir ("tools\" + $script)))) {
+                        Send-Json $ctx @{ err = "tool chỉ nhận script .py trong tools/" } 403
+                    } elseif ((Test-BrainDenied ($script -replace '\.py$', '')) -or
+                              ($args | Where-Object { $_ -match '[|;&<>`\$"\r\n]' })) {
+                        Send-Json $ctx @{ err = "argv bị chặn bởi denylist" } 403
+                    } else {
+                        $interp = Get-ToolInterp
+                        if (-not $interp) {
+                            Send-Json $ctx @{ err = "no_interpreter" } 503
+                        } else {
+                            $argv = @($args | ForEach-Object { '"' + ($_ -replace '"', '\"') + '"' }) -join ' '
+                            $psi = New-Object Diagnostics.ProcessStartInfo
+                            $psi.FileName = $interp
+                            $psi.Arguments = ('"' + (Join-Path $WorkDir ("tools\" + $script)) + '" ' + $argv).Trim()
+                            $psi.WorkingDirectory = $WorkDir
+                            $psi.RedirectStandardOutput = $true
+                            $psi.RedirectStandardError = $true
+                            $psi.UseShellExecute = $false
+                            $proc = [Diagnostics.Process]::Start($psi)
+                            $done = $proc.WaitForExit(120000)
+                            if (-not $done) { try { $proc.Kill() } catch {}; $out = "timeout 120s"; $ok = $false }
+                            else { $out = $proc.StandardOutput.ReadToEnd() + $proc.StandardError.ReadToEnd(); $ok = ($proc.ExitCode -eq 0) }
+                            if ($out.Length -gt 65536) { $out = $out.Substring($out.Length - 65536) }
+                            Write-ConsentAudit "fsop" "tool" (($script + " " + $argv)) $null 0 ($(if ($ok) { "ok" } else { "fail" }))
+                            Send-Json $ctx @{ ok = $ok; out = $out }
+                        }
+                    }
+                } elseif ($op -notin @("copy", "copy_tree", "move", "delete")) {
+                    Send-Json $ctx @{ err = "op lạ: " + $op.Substring(0, [Math]::Min(30, $op.Length)) } 400
+                } else {
+                    $src = & $w $body.src
+                    if (-not $src) {
+                        Write-ConsentAudit "fsop" $op ([string]$body.src) "macro" 0 "deny"
+                        Send-Json $ctx @{ err = "src ngoài vùng được ghi (workspace/ hoặc quyền read-write)" } 403
+                    } elseif (-not (Test-Path $src)) {
+                        Send-Json $ctx @{ err = "src không tồn tại" } 404
+                    } elseif ($op -eq "delete") {
+                        # xoá = move vào workspace/.trash/fs-op-<ts>/ — hoàn tác được
+                        $trash = [IO.Path]::GetFullPath((Join-Path $WorkDir "workspace\.trash"))
+                        if ($src -eq $trash -or $src.StartsWith($trash + '\')) {
+                            Send-Json $ctx @{ err = "từ chối xoá bên trong .trash" } 403
+                        } else {
+                            $dst = Join-Path $trash ("fs-op-" + [DateTimeOffset]::UtcNow.ToUnixTimeSeconds())
+                            New-Item -ItemType Directory -Force -Path $dst | Out-Null
+                            Move-Item $src (Join-Path $dst (Split-Path $src -Leaf))
+                            Write-ConsentAudit "fsop" $op ($src + " → " + $dst) "macro" 0 "ok"
+                            Send-Json $ctx @{ ok = $true; dst = $dst }
+                        }
+                    } else {
+                        $dst = & $w $body.dst
+                        if (-not $dst) {
+                            Write-ConsentAudit "fsop" $op ([string]$body.dst) "macro" 0 "deny"
+                            Send-Json $ctx @{ err = "dst ngoài vùng được ghi" } 403
+                        } else {
+                            try {
+                                if ($op -eq "copy") { Copy-Item $src $dst -Recurse -Force }
+                                elseif ($op -eq "copy_tree") { Copy-Item $src $dst -Recurse -Force }
+                                else { Move-Item $src $dst }
+                                Write-ConsentAudit "fsop" $op ($src + " → " + $dst) "macro" 0 "ok"
+                                Send-Json $ctx @{ ok = $true; dst = $dst }
+                            } catch {
+                                Send-Json $ctx @{ ok = $false; err = ([string]$_.Exception.Message).Substring(0, [Math]::Min(200, $_.Exception.Message.Length)) }
+                            }
+                        }
+                    }
+                }
             }
             elseif ($ctx.Request.HttpMethod -eq "POST" -and $path -eq "/api/connections") {
                 $reader = New-Object System.IO.StreamReader($ctx.Request.InputStream, [System.Text.Encoding]::UTF8)

@@ -175,3 +175,34 @@ def perm_denied(entries, p):
         if rpl == d or rpl.startswith(d + os.sep):
             return True
     return False
+
+def perm_allows_write(entries, p, cwd):
+    """fs-op (no-llm-macro): p được GHI khi nằm trong vùng writable sẵn
+    của não (workspace/, .devin/skills/, .logs/) hoặc dưới một entry
+    access=read-write trong permissions.json. deny-entry chặn trước —
+    deny thắng allow. rw_grant_ok không dùng được ở đây vì nó là guard
+    phủ định (kiểm grant đúng-chỗ), không đọc permissions.json."""
+    if perm_denied(entries, p):
+        return False
+    try:
+        rpl = os.path.realpath(os.path.expanduser(str(p))).lower()
+    except (OSError, ValueError):
+        return False
+    try:
+        root = os.path.realpath(str(cwd)).lower()
+    except (OSError, ValueError):
+        return False
+    writable = [os.path.join(root, d) for d in
+                ("workspace", ".devin" + os.sep + "skills", ".logs")]
+    if any(rpl == w or rpl.startswith(w + os.sep) for w in writable):
+        return True
+    for e in entries:
+        if e.get("access") != "read-write":
+            continue
+        try:
+            g = os.path.realpath(e["path"]).lower()
+        except (OSError, ValueError, KeyError):
+            continue
+        if rpl == g or rpl.startswith(g + os.sep):
+            return True
+    return False

@@ -24,9 +24,10 @@ Vá consent + guard trước khi mọi tính năng khác đặt lên nó.
 
 ## Đợt 2 — Tính năng trên nền an toàn (thứ tự phụ thuộc)
 
-- [ ] **`261127-1200-no-llm-macro`** — việc lặp chạy thẳng không tốn
-  não. **ph-01** trước (sau harden-05/06 để fs-op qua gate);
-  **ph-02** để Đợt 3.
+- [~] **`261127-1200-no-llm-macro`** — việc lặp chạy thẳng không tốn
+  não. **ph-01 code xong (fs-op + runSteps + 2 workflow macro) —
+  GATE: thử nen-anh-web/gom-downloads trên máy thật. ph-02** để
+  Đợt 3.
 - [~] **`261127-1830-consent-harden` ph-03** — mo-web đếm vòng lặp +
   rewrite prose. **Code xong (ba369b8) — GATE còn mở: chạy lại
   e2e-personal mục D trên browser thật + extension.**

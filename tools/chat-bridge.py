@@ -32,7 +32,7 @@ from content_guard import (scrub_env, load_env_extra, load_allowlist,
                            exec_allowed)   # noqa: E402
 from path_guard import (path_sensitive, rw_grant_ok,  # noqa: E402
                         resolve_special_path, load_perm_entries,
-                        perm_denied)
+                        perm_denied, perm_allows_write)
 from cmd_deny import brain_cmd_denied as _brain_cmd_denied   # noqa: E402
 
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 7682
@@ -1416,6 +1416,21 @@ def _perm_path(raw):
     phải qua đây để entry 'home/.env' khớp đúng."""
     return os.path.expanduser(resolve_special_path(str(raw or ""), CWD))
 
+
+def _tool_interp():
+    """Interpreter cho op `tool` của fs-op: bundle portable → .venv →
+    hệ thống. Không tìm được → None — caller degrade step về prompt."""
+    for c in (os.path.join(CWD, "python", "python.exe"),      # bundle win
+              os.path.join(CWD, ".venv", "Scripts", "python.exe"),
+              os.path.join(CWD, ".venv", "bin", "python")):
+        if os.path.isfile(c):
+            return c
+    for c in ("py", "python3", "python"):
+        p = shutil.which(c)
+        if p:
+            return p
+    return None
+
 def validate_probe(probe):
     """probe trong connections.json phải khớp schema cố định — client ghi
     probe tuỳ ý (file:// oracle đọc file ngoài sandbox, URL attacker nhận
@@ -1833,6 +1848,7 @@ class Handler(BaseHTTPRequestHandler):
         "/api/save-page":     "_h_save_page",
         "/api/permissions":   "_h_permissions",
         "/api/remove-permission":"_h_remove_permission",
+        "/api/fs-op":         "_h_fs_op",
         "/api/connections":   "_h_connections",
         "/api/remove-connection":"_h_remove_connection",
         "/api/secrets":       "_h_secrets",
@@ -2952,6 +2968,109 @@ class Handler(BaseHTTPRequestHandler):
             perm_dirty[0] = True        # F-015: respawn não ở prompt kế
         rid = gate_local(f"Gỡ quyền folder {p}?", _apply)
         self._gate_resp(rid, "đã gửi thẻ xác nhận vào chat — bấm Đồng ý để có hiệu lực")
+
+
+    FS_OP_OPS = {"copy", "copy_tree", "move", "delete"}
+    FS_OP_TOOL_RE = re.compile(r"[A-Za-z0-9_-]+\.py\Z")
+    FS_OP_BAD_ARG = re.compile(r"[|;&<>`$\r\n]")
+
+    def _h_fs_op(self, data):
+        # no-llm-macro ph-01: portal chạy chuỗi bước file/tool xác định
+        # trước, không tốn não. Đích ghi phải nằm trong vùng
+        # perm_allows_write (workspace/ hoặc grant read-write);
+        # deny-entry + path_sensitive chặn trước; mọi op ghi audit
+        # consents.jsonl (ph-06).
+        op = str(data.get("op") or "")
+        entries = _perm_entries()
+
+        def _w(p):
+            q = _perm_path(str(p or "").strip())
+            if not q:
+                return None
+            try:
+                q = os.path.realpath(q)   # '..'/symlink collapse trước khi so
+            except (OSError, ValueError):
+                return None
+            if path_sensitive(q) or not perm_allows_write(entries, q, CWD):
+                return None
+            return q
+
+        if op == "tool":
+            # chỉ script .py trong tools/ của repo — argv đi thẳng vào
+            # subprocess (không shell); metachar trong arg = workflow
+            # xấu → báo lỗi sớm thay vì nuốt
+            script = str(data.get("script") or "")
+            args = [str(a)[:300] for a in (data.get("args") or [])][:50]
+            if not self.FS_OP_TOOL_RE.match(script) \
+                    or not os.path.isfile(os.path.join(CWD, "tools", script)):
+                return self._json({"err": "tool chỉ nhận script .py "
+                                          "trong tools/"}, 403)
+            if _brain_cmd_denied(script[:-3]) \
+                    or any(self.FS_OP_BAD_ARG.search(a) for a in args):
+                return self._json({"err": "argv bị chặn bởi denylist"}, 403)
+            interp = _tool_interp()
+            if not interp:
+                return self._json({"err": "no_interpreter"}, 503)
+            benv, _ = scrub_env(windows=(platform.system() == "Windows"),
+                           extra=load_env_extra(
+                               os.path.join(os.path.abspath(CWD), ".devin")))
+            out, ok = "", False
+            try:
+                r = subprocess.run(
+                    [interp, os.path.join("tools", script)] + args,
+                    cwd=CWD, env=benv,
+                    capture_output=True, text=True, timeout=120)
+                out = (r.stdout or "") + r.stderr
+                ok = r.returncode == 0
+            except subprocess.TimeoutExpired:
+                out = "timeout 120s"
+            _audit_consent("fsop", "tool",
+                           (script + " " + " ".join(args))[:200],
+                           "macro", None, "ok" if ok else "fail")
+            return self._json({"ok": ok, "out": out[-65536:]})
+
+        if op not in self.FS_OP_OPS:
+            return self._json({"err": "op lạ: " + op[:30]}, 400)
+
+        src = _w(data.get("src"))
+        if src is None:
+            _audit_consent("fsop", op, str(data.get("src"))[:160],
+                           "macro", None, "deny")
+            return self._json({"err": "src ngoài vùng được ghi "
+                                      "(workspace/ hoặc quyền read-write)"},
+                              403)
+        if not os.path.exists(src):
+            return self._json({"err": "src không tồn tại"}, 404)
+
+        if op == "delete":
+            # xoá = move vào workspace/.trash/fs-op-<ts>/ — hoàn tác
+            # được, đúng luật "tuyệt đối không xoá dữ liệu"
+            trash = os.path.realpath(os.path.join(CWD, "workspace", ".trash"))
+            if src == trash or src.startswith(trash + os.sep):
+                return self._json({"err": "từ chối xoá bên trong .trash"}, 403)
+            dst = os.path.join(trash, "fs-op-%d" % int(time.time()))
+            os.makedirs(dst, exist_ok=True)
+            shutil.move(src, os.path.join(dst, os.path.basename(src)))
+            _audit_consent("fsop", op, src + " → " + dst,
+                           "macro", None, "ok")
+            return self._json({"ok": True, "dst": dst})
+
+        dst = _w(data.get("dst"))
+        if dst is None:
+            _audit_consent("fsop", op, str(data.get("dst"))[:160],
+                           "macro", None, "deny")
+            return self._json({"err": "dst ngoài vùng được ghi"}, 403)
+        try:
+            if op == "copy":
+                shutil.copy2(src, dst)
+            elif op == "copy_tree":
+                shutil.copytree(src, dst, dirs_exist_ok=True)
+            else:                       # move
+                shutil.move(src, dst)
+        except (OSError, shutil.Error) as e:
+            return self._json({"ok": False, "err": str(e)[:200]})
+        _audit_consent("fsop", op, src + " → " + dst, "macro", None, "ok")
+        return self._json({"ok": True, "dst": dst})
 
     def _h_connections(self, data):
         # Upsert một app vào registry kết nối — thay tại chỗ để giữ

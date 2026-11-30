@@ -125,6 +125,8 @@ const I18N = {
     wfIssueFix: 'Quy trình "{title}" vừa chạy có vấn đề ở các mục: {issues} — kiểm tra lại và sửa cho đúng.',
     wfIssueFixAll: 'Quy trình "{title}" vừa chạy xong nhưng kết quả chưa đúng — kiểm tra lại và sửa.',
     wfVerifyFailMsg: 'kiểm tra tự động không thấy file kết quả',
+    wfStepFail: 'một bước bị lỗi — trợ lý đang xem lại',
+    wfStepRunning: 'đang làm…',
   },
   en: {
     loading: 'Loading…',
@@ -238,6 +240,8 @@ const I18N = {
     wfIssueFix: 'The workflow "{title}" just ran with problems in: {issues} — please check and fix.',
     wfIssueFixAll: 'The workflow "{title}" just finished but the result is wrong — please check and fix.',
     wfVerifyFailMsg: 'auto-check could not find the output files',
+    wfStepFail: 'a step failed — the assistant is looking into it',
+    wfStepRunning: 'working…',
   },
 };
 function t(k) { return (I18N[LANG] && I18N[LANG][k]) || I18N.vi[k] || k; }
@@ -1545,11 +1549,15 @@ function renderWorkflows() {
     depts[dep].forEach(w => {
       const card = document.createElement('button');
       card.className = 'wf-card';
+      // steps: không-chứa-op-prompt = macro thuần máy → badge "nhanh"
+      const fast = (w.steps || []).length &&
+        !w.steps.some(s => s.op === 'prompt');
       card.innerHTML =
         `<span class="wf-icon">${escapeHtml(w.icon || '⚙️')}</span>` +
         `<span class="wf-body"><b>${escapeHtml(loc(w.title) || w.id)}</b>` +
         `<small>${escapeHtml(loc(w.desc))}</small></span>` +
-        `<span class="wf-go">${escapeHtml(t('wfRun'))}</span>`;
+        `<span class="wf-go">${fast ? '<span class="wf-fast">⚡</span>' : ''}` +
+        `${escapeHtml(t('wfRun'))}</span>`;
       card.onclick = () => openWorkflow(w);
       box.appendChild(card);
     });
@@ -1635,6 +1643,12 @@ async function runWorkflow() {
   const inputs = {};
   document.querySelectorAll('#wf-inputs input')
     .forEach(i => { inputs[i.dataset.k] = i.value.trim(); });
+  if ((wf.steps || []).length) {          // macro no-LLM (ph-01)
+    $('#wf-overlay').hidden = true;
+    switchTab('chat');
+    runMacro(wf, inputs);
+    return;
+  }
   const text = subst(wf.prompt, inputs);
   if (!text.trim()) return;
   $('#wf-run').disabled = true;
@@ -1659,6 +1673,121 @@ async function runWorkflow() {
   $('#wf-checklist').hidden = true;
   switchTab('chat');
   startWfWatch(wf, inputs);
+}
+
+/* ---- macro steps (no-llm-macro ph-01) ----
+   Workflow khai "steps":[] chạy thẳng qua endpoint, không nhờ não —
+   step 'prompt' vẫn nhờ não + chờ 'done' y đường watch. Bước lỗi →
+   dừng, báo trong panel checklist + nhờ não xem lại (sendWfFix). */
+
+async function runMacro(wf, inputs) {
+  const panel = $('#wf-checklist');
+  const items = $('#wf-check-items');
+  $('#wf-check-title').textContent =
+    (loc(wf.title) || wf.id) + ' — ' + t('wfStepRunning');
+  $('#wf-verify-chip').hidden = true;
+  items.innerHTML = '';
+  panel.hidden = false;
+  const rows = wf.steps.map(s => {
+    const d = document.createElement('div');
+    d.className = 'wf-check-item wf-step';
+    d.innerHTML = '<span class="wf-step-dot">⏳</span>' +
+      `<span>${escapeHtml(loc(s.label) || s.op)}</span>`;
+    items.appendChild(d);
+    return d;
+  });
+  let failed = null;
+  for (let i = 0; i < wf.steps.length; i++) {
+    let s;
+    try { s = JSON.parse(subst(JSON.stringify(wf.steps[i]), inputs)); }
+    catch { s = wf.steps[i]; }
+    const r = await runWfStep(s).catch(e => ({ok: false, err: String(e)}));
+    rows[i].querySelector('.wf-step-dot').textContent = r.ok ? '✓' : '✗';
+    if (!r.ok) { failed = {i, s, r}; break; }
+  }
+  if (failed) {
+    $('#wf-check-title').textContent =
+      (loc(wf.title) || wf.id) + ' — ' + t('wfCheckTitle');
+    const e = document.createElement('div');
+    e.className = 'wf-warn';
+    e.textContent = t('wfStepFail') + ' (' + (failed.s.op || '?') +
+      ': ' + (failed.r.err || '?') + ')';
+    items.appendChild(e);
+    sendWfFix(wf, ['step ' + (failed.i + 1) + ' "' +
+      (failed.s.op || '?') + '" lỗi: ' + (failed.r.err || '?')],
+      inputs, false);
+    return;
+  }
+  $('#wf-check-title').textContent =
+    (loc(wf.title) || wf.id) + ' — ' + t('wfCheckTitle');
+  const ver = await runWfVerify(wf, inputs).catch(() => null);
+  showWfChecklist(wf, ver, inputs);
+}
+
+async function runWfStep(s) {
+  const op = String(s.op || '');
+  const FS = {'fs.copy': 'copy', 'fs.copy_tree': 'copy_tree',
+              'fs.move': 'move', 'fs.delete': 'delete'};
+  const post = (body) => bfetch(BRIDGE_URL + '/api/fs-op', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(body)}).then(r => r.json());
+  if (FS[op]) {
+    const d = await post({op: FS[op], src: s.src, dst: s.dst});
+    return {ok: !!d.ok, err: d.err};
+  }
+  if (op === 'fs.verify') {
+    const u = BRIDGE_URL + '/api/count-glob?path=' +
+      encodeURIComponent(s.dir || '') + '&pattern=' +
+      encodeURIComponent(s.glob || '*');
+    const d = await (await bfetch(u)).json();
+    const need = s.min_count || 1;
+    return {ok: !!d.ok && (d.count || 0) >= need,
+            err: d.ok ? 'count ' + (d.count || 0) + ' < ' + need : d.err};
+  }
+  if (op === 'tool') {
+    let script = s.script, args = s.args || [];
+    if (!script && s.run) {              // dạng run "… tools/x.py a b"
+      const parts = String(s.run).trim().split(/\s+/);
+      const i = parts.findIndex(p => /\.py$/i.test(p));
+      if (i < 0) return {ok: false, err: 'tool step thiếu .py'};
+      script = parts[i].split('/').pop().split('\\').pop();
+      args = parts.slice(i + 1);
+    }
+    const d = await post({op: 'tool', script, args});
+    return {ok: !!d.ok, err: d.err || (d.out || '').slice(-200)};
+  }
+  if (op === 'prompt') {
+    const text = s.prompt || s.text || '';
+    const r = await bfetch(BRIDGE_URL + '/api/prompt', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({text})});
+    if (!r.ok) return {ok: false, err: 'không gửi được cho não'};
+    return await wfWaitDone();
+  }
+  return {ok: false, err: 'op chưa hỗ trợ: ' + op};
+}
+
+// chờ một lượt não xong — cùng cơ chế pollWf nhưng trả Promise cho
+// step 'prompt' trong macro
+async function wfWaitDone() {
+  let after = 0;
+  try {
+    const d = await (await bfetch(BRIDGE_URL + '/api/poll?since=0')).json();
+    after = d.next || 0;
+  } catch {}
+  for (let i = 0; i < 300; i++) {
+    await new Promise(r => setTimeout(r, 2000));
+    try {
+      const d = await (await bfetch(
+        BRIDGE_URL + '/api/poll?since=' + after)).json();
+      after = (d.next != null) ? d.next : after;
+      for (const ev of (d.events || [])) {
+        if (ev.t === 'done') return {ok: true};
+        if (ev.t === 'err') return {ok: false, err: ev.msg || 'não báo lỗi'};
+      }
+    } catch { /* poll lỗi → vòng sau thử tiếp */ }
+  }
+  return {ok: false, err: 'timeout chờ não'};
 }
 
 // theo dõi lượt chạy: mốc poll hiện tại → đợi event 'done'/'err'
