@@ -10,9 +10,13 @@ việc hoặc đổi ưu tiên.
   onboarding và panel Cài đặt (Gemini/Codex/Claude/OpenCode/Goose)
 - Consent stack: org rules → standing rules → task grant → exec
   allowlist → card (+ advisor lane tuỳ chọn); TTL card, typed-yes,
-  turn-state + interrupted, consents.jsonl audit, task.source;
+  turn-state + interrupted, consents.jsonl audit **hash-chained**
+  (`seq`+`prev` tamper-evident, `audit_verify.py` offline), task.source;
   permissions `deny` + special-path tokens; trust tier + managed_only
   + skill provenance cho pack cty
+- Harness: plans/INDEX.md + status.json bản-máy (`plan_status.py
+  --check`), brain `quirks` hiển thị, `workspace/tasks/<slug>/` sổ
+  việc kéo-dài nhiều session
 - Onboarding + skill packs vi/en
 - Extension + ext-bridge (~25 action, nhóm t* qua CDP)
 - Clone pipeline đầu-cuối (đo → khảo sát → token → dựng → so → giao)

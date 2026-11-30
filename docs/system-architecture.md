@@ -115,7 +115,10 @@ extension = cánh tay trên trình duyệt · serve.py = file tĩnh.
   Card hết TTL → `perm_expired` cho UI + lỗi JSON-RPC `-32800` cho não +
   audit `expired` (không còn card treo/ não chờ vô hạn). Mọi quyết định
   (button/typed-yes/standing/auto/expired) ghi một dòng vào
-  `.logs/consents.jsonl` kèm `who`/`bind`/`source`/`grant`/`decided`.
+  `.logs/consents.jsonl` kèm `who`/`bind`/`source`/`grant`/`decided` —
+  **hash-chained** (`seq`+`prev`=sha256 dòng trước, `.head` bắt cắt-đuôi;
+  verify offline `tools/audit_verify.py` + check `consent_chain` trong
+  `/api/doctor`).
 - **Typed-yes + turn-state**: "đồng ý"/"gửi đi" gõ trong chat tính như
   bấm nút khi đúng MỘT card còn hạn + Origin loopback ("ok"/"ừ" không
   bao giờ tính → nudge bấm nút). `workspace/.turn-state.json` ghi

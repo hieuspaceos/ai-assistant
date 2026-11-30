@@ -181,15 +181,17 @@ an automated compare loop (`scripts/clone-compare.py`: style-diff by
 ai-assistant/
 ├── AGENTS.md                  # "ELI10 teacher" persona + safety rules (applies to every session)
 ├── SETUP.md                   # install guide for learners (Windows)
-├── brain.json                 # active brain — an ACP-speaking agent CLI (change in onboarding / ⚙ Settings, default devin)
+├── brain.json                 # active brain — an ACP-speaking agent CLI (change in onboarding / ⚙ Settings, default devin; presets carry a display-only `quirks` note; optional `advisor` sub-brain)
 ├── start.bat / start.sh       # launcher: chat-bridge (7682) + ttyd via term-gate (7681) + ext-bridge (7684) + portal (8080) + open browser
 ├── tools/serve.ps1            # pure-PowerShell static server: dotfile block, CSP on course pages, Range (serve.py on macOS/Linux — + Host check, keep-alive)
 ├── tools/ext-bridge.py        # extension bridge: HTTP API for the agent + token-authed WS for the extension (7684); loop-gate counts repeated identical actions → "loop_detected", action `bind` re-checked against the card
-├── tools/chat-bridge.ps1      # browser ↔ ACP brain bridge: long-poll, respond-gate, prompt lock + consent pipeline (org rules → standing rules → task grants → exec allowlist → card; typed-yes; 10' card TTL; advisor lane; consents.jsonl audit); on Windows also spawns the brain under the restricted `troly-agent` user (CreateProcessWithLogonW + NTFS ACL — set up once via setup-agent-user.ps1); .py on macOS/Linux spawns under Seatbelt
+├── tools/chat-bridge.ps1      # browser ↔ ACP brain bridge: long-poll, respond-gate, prompt lock + consent pipeline (org rules → standing rules → task grants → exec allowlist → card; typed-yes; 10' card TTL; advisor lane; consents.jsonl hash-chained audit); on Windows also spawns the brain under the restricted `troly-agent` user (CreateProcessWithLogonW + NTFS ACL — set up once via setup-agent-user.ps1); .py on macOS/Linux spawns under Seatbelt
 ├── tools/term-gate.*          # gate between ttyd and the brain — requires the connection code before exec (.sh/.ps1 — the .cmd is only an arg-less forwarder since batch can't read argv safely)
 ├── tools/read-brain.ps1       # validated brain.json read (charset + deny-list) shared by start.bat + chat-terminal.ps1
 ├── tools/gen-sandbox.py       # generates .devin/agent.sb from permissions.json — macOS enforcement (re-validates each grant at profile build: path_sensitive + symlink-divergence + rw_grant_ok + deny entries)
-├── tools/doctor.py            # read-only health checklist → GET /api/doctor (lang-aware vi/en, JSON)
+├── tools/doctor.py            # read-only health checklist → GET /api/doctor (lang-aware vi/en, JSON) — incl. consent_chain hash-verify
+├── tools/audit_verify.py      # offline verifier for consents.jsonl hash-chain (per-line breaks, tail-truncation via .head, --export JSON)
+├── tools/plan_status.py       # plans/status.json — machine copy of plans/INDEX.md (--set/--rm/--check/list; ticked alongside INDEX marks)
 ├── tools/path_guard.py        # sensitive-path policy + permissions.json loading shared by chat-bridge (request/apply checks), gen-sandbox and apply-pack: path_sensitive, rw_grant_ok, special-path tokens (home/tmp/workspace/project-roots), access:deny entries, forward-compat unknown bucket — underscore name required so hyphenated scripts can import it
 ├── tools/cmd_deny.py          # interpreter/exec-helper deny-list (BRAIN_CMD_DENY + version regex + first_token/pattern_cmd_denied) + org-rule loader/linter for `.devin/rules/*.json` — shared by chat-bridge, apply-pack lint and exec_allowed
 ├── tools/launcher.py          # supervisor inside the packaged binary — builds ~/TroLyAI, spawns all processes
@@ -206,14 +208,14 @@ ai-assistant/
 ├── tools/install-brain.py/.ps1 # one-button brain install for auto:true presets (Gemini=portable Node, Devin=installer)
 ├── tools/ensure-deps.py        # private .venv in the data dir for skill deps (openpyxl, python-docx) — idempotent, runs at boot
 ├── tools/render-video.py + scene-player.html + tts-vieneu.py  # dormant media pipeline (kept for later — the default tool flow doesn't use it)
-├── tests/test-*.py            # stdlib smoke tests: bridge endpoints, .py↔.ps1 parity, fleet lifecycle, worker 2-tier, packs sync, walkthrough schema, consent stack (standing/advisor/task-source/typed-yes), org rules, trust tiers, habit, fs-op
+├── tests/test-*.py            # stdlib smoke tests: bridge endpoints, .py↔.ps1 parity, fleet lifecycle, worker 2-tier, packs sync, walkthrough schema, consent stack (standing/advisor/task-source/typed-yes/hash-chain), org rules, trust tiers, habit, fs-op, plan-status
 ├── worker/                    # port of collector.py → Cloudflare Workers + D1 + R2 (hosted tier, /fleet/)
 ├── collector-web/             # fleet dashboard: login (account or admin key) + role-based tabs
 ├── deploy/                    # company install kit: install.ps1/sh, DEPLOY.md, force-install.md, vendor-infra.md
 ├── packs/                     # per-org config packs (skills/workflows/rules — the "same codebase" differentiator)
 ├── intro/slides.html          # static intro deck (the intro section)
 ├── site/                      # landing page troly.hieuspace.com (deploy via gh-pages branch + CNAME; bump ?v=N on CSS change)
-├── plans/                     # multi-phase work plans (executed and in-flight)
+├── plans/                     # multi-phase work plans (executed and in-flight): INDEX.md human board + status.json machine copy (tools/plan_status.py)
 ├── web/                       # portal: index.html + app.js + styles.css + clone-view.html (clone editor)
 ├── scripts/clone-compare.py     # /clone-trang "compare" phase: style-diff + pixel-diff, no Pillow
 ├── templates/                 # walkthrough.json (16 step kinds) + lesson.md guide scaffold
@@ -232,7 +234,7 @@ ai-assistant/
 │       ├── slide-builder.md   # subagent that builds slides.html — kept for later, not called by default
 │       └── video-builder.md   # subagent: shooting script + video.mp4 — kept for later, not called by default
 ├── extension/                 # "Trợ Lý AI" MV3 extension — drives the real browser
-└── workspace/                 # the personalized course + config/permissions/connections + standing.json ("don't ask again" rules) + .turn-state.json + .trash/ + clone-work/<site>/ (gitignored — local DOM refs)
+└── workspace/                 # the personalized course + config/permissions/connections + standing.json ("don't ask again" rules) + .turn-state.json + .trash/ + tasks/<slug>/ (multi-session work ledger) + clone-work/<site>/ (gitignored — local DOM refs)
 ```
 
 ## Design philosophy
@@ -262,7 +264,10 @@ ai-assistant/
   native OS dialog the sandboxed agent can't fake or click). Every
   decision — button, typed "đồng ý", auto-pass, expiry — is appended
   to `.logs/consents.jsonl` with who decided, what, and which task
-  `source` asked for it. "Delete lesson" moves the folder to
+  `source` asked for it; each line is hash-chained
+  (`seq` + `prev` = sha256 of the previous line, `.head` file detects
+  tail-truncation — tamper-evident, verifiable offline with
+  `tools/audit_verify.py`). "Delete lesson" moves the folder to
   `workspace/.trash/` so a misclick is recoverable; `permissions.json`
   also accepts `access:"deny"` entries that override every grant,
   course/clone pages run sandboxed to an opaque origin (can't read the connection code or frame the portal), and on macOS the

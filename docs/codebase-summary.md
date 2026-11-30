@@ -39,7 +39,7 @@ Bản đồ file theo vai trò. Inventory thật: `git ls-files`.
 | `content_guard.py` | Lớp ranh giới: wrap UNTRUSTED (sanitize marker + NFKC fold + id hash + **strip LLM special tokens** `<|im_start|>`/`[INST]`/`<<SYS>>`…), detect_injection advisory, scrub_env allowlist spawn, exec_allowed glob |
 | `doctor.py` | Checklist sức khỏe read-only → `GET /api/doctor` — brain.json/deps/quyền/tokens + `consent_chain` (verify hash-chain khi `.logs/consents.jsonl` có sẵn), nhãn vi/en theo `config.language`, JSON hoặc text |
 | `audit_verify.py` | Verify consents.jsonl hash-chain OFFLINE (`seq`+`prev=sha256(bytes-dòng-trước)`): báo break từng dòng, truncation qua `.head`, legacy entries; `--export` xuất report JSON (pin `head_hash` ở collector sau này) |
-| `plan_status.py` | `plans/status.json` = bản máy của INDEX.md (Anthropic: model ít tự ý sửa JSON hơn Markdown): `--set <id> <status>` / `--check` so INDEX (dòng không-x thắng `[x]`, phase-lẻ gom plan cha) / list |
+| `plan_status.py` | `plans/status.json` = bản máy của INDEX.md (Anthropic: model ít tự ý sửa JSON hơn Markdown): `--set <id> <status>` / `--rm` / `--check` so INDEX (full-id đầu dòng + short-name khớp slug folder; dòng không-x thắng `[x]`; `blocked` không biểu diễn được trong INDEX → không tính lệch) / list |
 | `backup.py` | Snapshot `.devin/`+`workspace/` trước update/pack-apply — giữ 5 bản |
 
 ## tests/ — test suite (stdlib, KHÔNG ship vào bản cài)
@@ -174,6 +174,7 @@ prompt-optional + wait-run lặp gánh lượt hỏi lẻ giữa run.
 | `standing.json` | Standing rules "đừng hỏi lần sau" `[{site, action, cap, note, bind, created, use_count}]` — auto-pass khớp đủ bind+cap, chỉ `source=="user"` |
 | `.turn-state.json` | `{state: running|done, run_id, ts}` — lượt cuối còn running khi bridge chết → restart báo `interrupted` |
 | `.trash/` | Đích của mọi thao tác "xoá" (lesson qua `/api/delete-lesson`, fs-op `delete`) — hoàn tác được |
+| `tasks/<slug>/` | Sổ việc kéo-dài nhiều session (convention AGENTS.md mục 7): `task.json` `[{step,done}]` chỉ-tick-sau-verify + `progress.txt` + `run.md` (cách resume); xong → `tasks/_done/` |
 | `clone-work/<site>/` | Số liệu đo mỗi site clone: ref-dom, ref-styles, ref-css/, ref-assets, ref-shot-*, ref-states.md, tokens.md |
 | `trang-*.html` | File clone thành phẩm (mở trong clone-view hoặc trực tiếp) |
 
@@ -205,7 +206,10 @@ syntax hoặc pattern không khớp sẽ âm thầm không chạy).
 ## plans/
 
 Kế hoạch nhiều phase đã/thực thi — mỗi folder `YYMMDD-HHMM-<tên>/` có
-`plan.md` + `phase-NN-*.md`.
+`plan.md` + `phase-NN-*.md`. `INDEX.md` = bản người (bảng điều khiển
++ thứ tự đã chốt, tick `[ ]`/`[~]`/`[x]`/`[~O]`); `status.json` = bản
+máy JSONL đồng bộ qua `tools/plan_status.py` (AGENTS.md mục 6 —
+ritual đọc-sổ đầu session).
 
 ## Phân phối & vận hành (đã có)
 
