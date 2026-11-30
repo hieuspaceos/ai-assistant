@@ -89,6 +89,6 @@ cả skill files nhắc `.venv` (grep `.venv` trong `.devin/skills/` +
 - [ ] ext-bridge lên :7684 bằng bundle python trên máy không có Python
   hệ thống
 - [ ] `import openpyxl, docx` pass bằng `%PYDIR%\python.exe` từ bundle
-- [ ] ensure-deps trên portable: exit 0 ngay (deps vendor sẵn); giả lập
+- [x] ensure-deps trên portable: exit 0 ngay (deps vendor sẵn); giả lập
   thiếu dep → báo lỗi rõ, không cố tạo venv
-- [ ] Grep `.venv` trong skills/packs — tất cả nhắc đúng thứ tự ưu tiên
+- [x] Grep `.venv` trong skills/packs — tất cả nhắc đúng thứ tự ưu tiên

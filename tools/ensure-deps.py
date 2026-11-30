@@ -18,12 +18,13 @@ REQ = os.path.join(DATA, "requirements.txt")
 WIN = sys.platform == "win32"
 VPY = os.path.join(VENV, "Scripts" if WIN else "bin",
                    "python.exe" if WIN else "python")
+# Bản portable Windows: python embeddable đi kèm, deps đã vendor sẵn
+# vào Lib/site-packages lúc build. Embeddable KHÔNG có pip/venv → nhánh
+# này chỉ kiểm, không tự sửa bundle.
+BUNDLE_PY = os.path.join(DATA, "python", "python.exe")
 
 
-def _ok():
-    """True khi venv đã import được mọi gói trong requirements."""
-    if not os.path.isfile(VPY):
-        return False
+def _req_pkgs():
     pkgs = []
     try:
         for ln in open(REQ, encoding="utf-8"):
@@ -33,15 +34,35 @@ def _ok():
                 name = ln.split(">=")[0].split("==")[0].split("<")[0].strip()
                 pkgs.append({"python-docx": "docx"}.get(name, name))
     except OSError:
-        return False
+        return []
+    return pkgs
+
+
+def _imports_ok(py):
+    """True khi interpreter `py` import được mọi gói trong requirements."""
+    pkgs = _req_pkgs()
     if not pkgs:
         return True
     return subprocess.run(
-        [VPY, "-c", "import " + ", ".join(pkgs)],
+        [py, "-c", "import " + ", ".join(pkgs)],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
 
 
+def _ok():
+    """True khi venv đã import được mọi gói trong requirements."""
+    return os.path.isfile(VPY) and _imports_ok(VPY)
+
+
 def main():
+    # Nhánh bundle portable: deps vendor sẵn lúc build → thường về ngay.
+    # Thiếu gói = bundle lỗi/cũ — embeddable không có pip nên không tự
+    # sửa được; báo cài lại bản zip mới.
+    if os.path.isfile(BUNDLE_PY):
+        if _imports_ok(BUNDLE_PY):
+            return 0
+        print("Bản portable thiếu gói Python — tải bản zip mới nhất "
+              "rồi giải nén đè lên folder hiện tại.")
+        return 1
     if _ok():
         return 0                                    # đã đủ — không làm gì
     if not os.path.isfile(VPY):

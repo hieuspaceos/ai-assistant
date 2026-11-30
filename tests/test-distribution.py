@@ -268,6 +268,52 @@ try:
     run_tool("update")
     check(not os.path.exists(pend_fp), "entry ngoài whitelist → abort")
 
+    # entry python/ — interpreter portable nằm NGOÀI whitelist update:
+    # zip chứa nó là bất thường → abort (update không đè file đang lock)
+    zbad3 = os.path.join(zdir, "pyrt.zip")
+    make_zip(zbad3, {"python/python.exe": "x", "tools/a.txt": "ok"})
+    man_py = sign_manifest("1.0.5", zbad3, "pyrt.zip")
+    http("POST", base + "/api/releases/pyrt.zip",
+         {"X-Admin-Key": RELKEY}, raw=open(zbad3, "rb").read())
+    http("POST", base + "/api/releases",
+         {"X-Admin-Key": RELKEY}, man_py)
+    run_tool("update")
+    check(not os.path.exists(pend_fp), "entry python/ → abort")
+
+    # ---------- apply-update.py (lane portable in-place, DATA==SRC) ---
+    # launcher.apply_pending() early-return trên lane này nên
+    # apply-update.py là chỗ apply duy nhất — phải chạy được.
+    adata = os.path.join(tmp, "portable")
+    os.makedirs(os.path.join(adata, "tools"))
+    os.makedirs(os.path.join(adata, "python", "Lib", "site-packages"))
+    open(os.path.join(adata, "VERSION"), "w").write("1.0.3")
+    open(os.path.join(adata, "tools", "old.txt"), "w").write("cu")
+    open(os.path.join(adata, "python", "python.exe"), "w").write("pe")
+    stage = os.path.join(adata, ".devin", "update-stage")
+    os.makedirs(os.path.join(stage, "tools"))
+    open(os.path.join(stage, "tools", "new.txt"), "w").write("moi")
+    json.dump({"ver": "1.0.4", "sha256": "0" * 64, "ts": 1},
+              open(os.path.join(adata, ".devin",
+                                "update-pending.json"), "w"))
+    r = subprocess.run(
+        [sys.executable, os.path.join(TOOLS, "apply-update.py"), adata],
+        capture_output=True, text=True, timeout=30)
+    check(os.path.isfile(os.path.join(adata, "tools", "new.txt")),
+          f"apply-update áp file mới (err={r.stderr.strip()[:80]})")
+    check(open(os.path.join(adata, "VERSION")).read() == "1.0.4",
+          "apply-update ghi VERSION mới")
+    check(open(os.path.join(adata, "python", "python.exe")).read()
+          == "pe", "python/ bundle nguyên vẹn sau apply")
+    check(any(d.startswith("backup-code-") for d in
+              os.listdir(os.path.join(adata, ".devin"))),
+          "apply-update tạo backup-code-*")
+    # --rollback dựng lại bản trước
+    r = subprocess.run(
+        [sys.executable, os.path.join(TOOLS, "apply-update.py"), adata,
+         "--rollback"], capture_output=True, text=True, timeout=30)
+    check(not os.path.exists(os.path.join(adata, "tools", "new.txt")),
+          f"--rollback gỡ file mới (err={r.stderr.strip()[:80]})")
+
     # ---------- pack ----------
     pack = {
         "org": "TST", "pack_version": 1,

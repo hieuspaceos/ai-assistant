@@ -2,7 +2,7 @@
 {"id": "261127-1830-consent-harden", "status": "in_progress", "gate": "ph-03 mo-web loop", "note": "01→07 xong trừ ph-03", "updated": "2026-11-30"}
 {"id": "261127-1130-trust-harness", "status": "in_progress", "gate": "ph-02 skill-verify; ph-04 quyền 15 phút", "note": "ph-04 sau consent-learns 02", "updated": "2026-11-30"}
 {"id": "261127-0026-phong-van-upgrade", "status": "in_progress", "updated": "2026-11-30", "note": "ph 1-5 skill/docs xong; còn retest e2e persona"}
-{"id": "261130-0956-win-portable-python", "status": "pending", "note": "nên land trước khi no-llm-macro 01 ship rộng", "updated": "2026-11-30"}
+{"id": "261130-0956-win-portable-python", "status": "in_progress", "note": "nên land trước khi no-llm-macro 01 ship rộng", "updated": "2026-11-30"}
 {"id": "261127-1500-silent-worker", "status": "pending", "gate": "spike 00 → go/no-go", "updated": "2026-11-30"}
 {"id": "261120-1500-relay-mobile", "status": "pending", "note": "cần VPS + sửa bridge-token/chat.html", "updated": "2026-11-30"}
 {"id": "261120-1905-keep-moat", "status": "pending", "gate": "ph-02/03 skill bank", "note": "sau consent-learns 04 để gán origin", "updated": "2026-11-30"}

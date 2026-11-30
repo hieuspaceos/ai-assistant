@@ -25,6 +25,7 @@ Bản đồ file theo vai trò. Inventory thật: `git ls-files`.
 | `cmd_deny.py` | Deny-list interpreter/exec-helper dùng CHUNG (`BRAIN_CMD_DENY` + version regex + first_token/pattern_cmd_denied) — chat-bridge validate cmd não, apply-pack lint, exec_allowed; **+ org rules** `load_org_rules`/`org_rule_match`/`rule_match` cho `.devin/rules/*.json` (schema `{rules:[{id,glob,action,why,match,not_match}]}` — `why` bắt buộc, self-test `match`/`not_match` chạy lúc load); mirror tay trong term-gate.sh/ps1 + read-brain.ps1 + chat-bridge.ps1 (drift bị `tests/test-deny-parity.py` bắt) |
 | `setup-agent-user.ps1` | Windows sandbox (admin một lần): tạo user hạn chế `troly-agent`, ACL icacls tương đương Seatbelt, credential DPAPI → `.devin/agent-user.cred`; `chat-bridge.ps1` spawn não cross-user qua `CreateProcessWithLogonW` (`TroLy.AgentSpawn` + Job Object) — verify trên CI `test-windows` |
 | `launcher.py` | Supervisor của bản đóng gói (`troly`/`TroLyAI.exe`) — tự dựng `~/TroLyAI`, spawn 4 process; copy code theo `CODE_DIRS`/`CODE_FILES` (tests/ + scripts/ KHÔNG ship — bản cài nhẹ hơn ~150KB) |
+| `apply-update.py` | Áp staged update cho lane in-place (portable start.bat, DATA==SRC — launcher.apply_pending early-return ở đó); `start.bat` gọi TRƯỚC khi mở bridge + `update.py --check` nền SAU; `--rollback` dựng `backup-code-*`; `python/` nằm ngoài whitelist → interpreter không bị đè |
 | `chat-terminal.ps1` | Chạy ttyd theme sáng font lớn (Windows), qua term-gate |
 | `ext-bridge.py` | HTTP `/api/browser` ↔ WS extension — lái trình duyệt thật; WS auth trước handshake, cap 64MB; **loop-gate**: đếm action lặp y-hệt (per tab+action+bind) → `loop_detected` sau ngưỡng; action mang `bind` re-check trước khi chạy (lệch card → `warn` `bind_mismatch` + trả lỗi); emit-event qua `/api/emit-event` với `source:"beacon"` |
 | `install-brain.py` / `.ps1` | Cài não một nút cho preset `auto:true`: Gemini = portable Node pin-sha256 vào `DATA/node` + `npm i -g` (không cần admin), Devin = installer chính thức; gọi qua `POST /api/install-brain`, tiến trình poll bằng GET cùng path |
@@ -80,7 +81,9 @@ Bản đồ file theo vai trò. Inventory thật: `git ls-files`.
 
 | File | Vai trò |
 |---|---|
-| `build.sh` | Đóng gói binary một file (PyInstaller) |
+| `build.sh` | Đóng gói binary một file (PyInstaller) — macOS |
+| `build-win-portable.sh` | Zip Windows portable: Python embeddable python.org pin sha256 (đã ký PSF → né AV flag) + `_pth` bật site-packages + deps vendor sẵn vào `Lib/site-packages` + payload release; chạy trên macOS — không cần Windows box |
+| `secret-scan.py` | Quét secret trong zip release — gate chung của build-release.sh + build-win-portable.sh |
 | `build-release.sh` | Release-readiness gate: test suite + secret-scan zip + changelog + git sạch |
 | `build-ext.sh` | Zip `extension/` → `dist/troly-ext-<ver>.zip` upload Web Store — lint giữ `key` (EXT_ID), connectable localhost-only |
 | `sign-macos.sh` + `entitlements.plist` | macOS: codesign Developer ID + notarize (`notarytool --wait`) + verify quarantine — CI gọi cùng chuỗi qua secrets, local qua keychain profile `troly-notary` |

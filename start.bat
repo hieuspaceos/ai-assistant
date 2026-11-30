@@ -52,6 +52,26 @@ rem set env de ttyd/nao ke thua ---
 powershell -NoProfile -Command "[IO.File]::WriteAllText('.devin\bridge.token', ([BitConverter]::ToString([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(24))).Replace('-','').ToLower())"
 for /f "usebackq delims=" %%i in (".devin\bridge.token") do set "BRIDGE_TOKEN=%%i"
 
+rem --- Python di kem app (python.org embeddable, da ky PSF) ---
+rem Fallback ve python he thong khi chay tu source (dev, khong bundle).
+set "PYDIR=%~dp0python"
+if exist "%PYDIR%\python.exe" (
+  set "PY=%PYDIR%\python.exe"
+  rem cho agent/skills goi `python` trong terminal resolve dung bundle
+  set "PATH=%PYDIR%;%PYDIR%\Lib\site-packages;%PATH%"
+) else (
+  set PY=
+  rem "python" cua Microsoft Store chi la stub mo Store nen phai chay
+  rem thu, khong duoc chi kiem "where".
+  python --version >nul 2>nul && set PY=python
+  if not defined PY (py -3 --version >nul 2>nul && set PY=py -3)
+)
+
+rem --- Ap ban update da stage (neu co) TRUOC khi mo bridge ---
+rem Pattern "ap giua hai lan boot": file code chua bi process con khoa.
+rem Portable chay in-place (DATA==SRC) nen khong the nho launcher.
+if defined PY %PY% "%~dp0tools\apply-update.py" "%~dp0."
+
 rem --- Terminal trong portal la TUY CHON (Cai dat - Hien che do Terminal),
 rem mac dinh TAT — doc workspace\config.json giong launcher.py:terminal_enabled().
 rem Parse qua ConvertFrom-Json (config do hoc vien sua trong portal) thay vi
@@ -79,15 +99,12 @@ if /i "%TERM_ON%"=="True" (
 
 rem --- Cau noi cho extension "Tro Ly AI" trong trinh duyet (cong 7684) ---
 rem Cho phep tro ly thao tac tren trang web hoc vien dang mo (Zalo, Outlook...).
-rem Can Python that su chay duoc - "python" cua Microsoft Store chi la cai
-rem stub mo Store nen phai chay thu, khong duoc chi kiem "where".
-set PY=
-python --version >nul 2>nul && set PY=python
-if not defined PY (py -3 --version >nul 2>nul && set PY=py -3)
 if defined PY (
   start "Tro ly AI browser - dung dong cua so nay" /min %PY% "%~dp0tools\ext-bridge.py" 7684 "%~dp0."
 ) else (
-  echo  [!] Chua co Python that - cau noi extension se khong chay.
+  rem Chi xay ra o ban chay tu source khong co Python he thong - ban
+  rem portable da co python\python.exe di kem.
+  echo  [!] Chua co Python - cau noi extension se khong chay.
   echo      Cai bang: winget install --id Python.Python.3.12 -e
 )
 
@@ -98,6 +115,10 @@ if exist .devin\fleet.json (
 
 rem --- Mo trang web khoa hoc (cong 8080) ---
 start "Khoa hoc - dung dong cua so nay" /min powershell -ExecutionPolicy Bypass -WindowStyle Hidden -File "%~dp0tools\serve.ps1"
+
+rem --- Check update nen SAU khi bridge len (parity launcher.py --check):
+rem keo ve + stage xong thi apply-update o tren ap vao lan mo app sau.
+if defined PY start "Tro ly AI update - nen" /min %PY% "%~dp0tools\update.py" "%~dp0." --check
 
 timeout /t 2 /nobreak >nul
 

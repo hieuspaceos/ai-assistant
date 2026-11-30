@@ -145,15 +145,21 @@ nhà": đọc `.devin/bridge.token` rồi gửi `?token=<mã>` trong URL hoặc
 header `X-Bridge-Token: <mã>`. Có sẵn biến môi trường `$BRIDGE_TOKEN`
 (`$env:BRIDGE_TOKEN` trên PowerShell) thì dùng luôn, không cần đọc file.
 
-## Chạy lệnh Python — luôn qua `.venv` khi có
+## Chạy lệnh Python — dùng "interpreter của app", theo thứ tự
 
-Folder này có sẵn `.venv/` (trợ lý tự tạo lúc mở app qua
-`tools/ensure-deps.py`) chứa các gói skill cần (openpyxl, python-docx).
-Mọi lệnh python: dùng `.venv/bin/python` (Windows:
-`.venv\Scripts\python`); chỉ khi `.venv` chưa có mới dùng `python3`/`py`
-hệ thống. Thiếu gói → chạy `python3 tools/ensure-deps.py` — KHÔNG
-`pip install` thẳng vào hệ thống (macOS mới chặn, lỗi
-"externally-managed-environment").
+Mọi lệnh python dùng interpreter đầu tiên tồn tại trong danh sách:
+
+1. `python\python.exe` — Python đi kèm bản portable Windows (đã kèm sẵn
+   các gói skill trong `python\Lib\site-packages`).
+2. `.venv/bin/python` (Windows: `.venv\Scripts\python`) — môi trường
+   riêng của bản cài từ source (trợ lý tự tạo lúc mở app qua
+   `tools/ensure-deps.py`).
+3. `python3`/`py` hệ thống — cuối cùng.
+
+Thiếu gói → chạy `python3 tools/ensure-deps.py` — KHÔNG `pip install`
+thẳng vào hệ thống (macOS mới chặn, lỗi "externally-managed-environment").
+Trên bản portable thiếu gói nghĩa là bundle lỗi → cài lại zip mới,
+không tự vá bundle.
 
 ## Phạm vi folder (`workspace/permissions.json`)
 

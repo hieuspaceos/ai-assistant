@@ -17,15 +17,15 @@ original, write to a new file (`<name>-new.xlsx` or a result folder).
 ## Check the tool (first time)
 
 ```bash
-PY=.venv/bin/python; [ -x "$PY" ] || PY=python3
-# Windows: PY=.venv\Scripts\python or py
+PY=python/python.exe; [ -x "$PY" ] || PY=.venv/bin/python; [ -x "$PY" ] || PY=python3
+# Windows: PY=python\python.exe -> .venv\Scripts\python -> py
 $PY -c "import openpyxl"
 ```
 
 Run every python command in this skill with `$PY`. Missing package →
-`python3 tools/ensure-deps.py` — builds a private `.venv/` in the data
-folder without touching system Python (the launcher also runs it on every
-start). Tell them first: *"I need a small Python package to read Excel —
+`python3 tools/ensure-deps.py` — checks bundled `python\` packages
+(portable) or builds a private `.venv/` (source install), without touching
+system Python (the launcher also runs it on every start). Tell them first: *"I need a small Python package to read Excel —
 about 30 seconds."*
 
 ## Common tasks

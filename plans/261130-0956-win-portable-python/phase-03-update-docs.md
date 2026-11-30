@@ -83,19 +83,19 @@ portable — hai khách khác nhau.
 
 ## Checklist done
 
-- [ ] Test: update zip chứa entry `python/anything` → abort (whitelist)
-- [ ] `tools/apply-update.py` tồn tại + nằm trong ALLOW_DIRS/whitelist
-- [ ] Test apply: giả `update-stage/` + `update-pending.json` trong root
+- [x] Test: update zip chứa entry `python/anything` → abort (whitelist)
+- [x] `tools/apply-update.py` tồn tại + nằm trong ALLOW_DIRS/whitelist
+- [x] Test apply: giả `update-stage/` + `update-pending.json` trong root
   giải nén → chạy apply-update → code đổi, `backup-code-*` sinh ra,
   `python/` nguyên — chạy được dù DATA==SRC
-- [ ] `apply-update.py --rollback` dựng lại bản trước đúng như
+- [x] `apply-update.py --rollback` dựng lại bản trước đúng như
   `launcher.rollback()`
-- [ ] start.bat gọi apply TRƯỚC mở bridge + `--check` nền SAU mở bridge
-- [ ] beacon.ps1 resolve `python\python.exe` tường minh (hoặc note giữ
+- [x] start.bat gọi apply TRƯỚC mở bridge + `--check` nền SAU mở bridge
+- [x] beacon.ps1 resolve `python\python.exe` tường minh (hoặc note giữ
   kế thừa PATH)
 - [ ] Update-check chạy trên portable lane (trace trong log `.logs/`)
-- [ ] SETUP.md Windows: đọc lại bằng mắt người-không-biết-code — mỗi
+- [x] SETUP.md Windows: đọc lại bằng mắt người-không-biết-code — mỗi
   bước có ảnh, không bước nào giả định biết "giải nén"
-- [ ] Landing `site/`: nút Windows → portable zip, size hiển thị đúng
-- [ ] `build-release.sh <ver>` chạy trọn → `releases/<ver>/` có đủ
+- [x] Landing `site/`: nút Windows → portable zip, size hiển thị đúng
+- [x] `build-release.sh <ver>` chạy trọn → `releases/<ver>/` có đủ
   `troly-<ver>.zip` + `manifest.json` + `troly-<ver>-win-portable.zip`

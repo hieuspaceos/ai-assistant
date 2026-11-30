@@ -226,12 +226,15 @@ while ($true) {
                     if ($r.obj.pack)   { $inbox.pack   = $r.obj.pack }
                     if ($r.obj.bank)   { $inbox.bank   = $r.obj.bank }
                     Write-600 $INBOX_FP ($inbox | ConvertTo-Json -Depth 8)
-                    # đá update/apply-pack chạy nền — source-mode Windows
-                    # chạy .py qua python (có sẵn vì beacon.ps1 chạy cùng
-                    # bộ cài source); frozen troly tự check lúc boot
+                    # đá update/apply-pack chạy nền — resolve python.exe
+                    # của bundle portable trước (không phụ thuộc PATH cha),
+                    # fallback `python` trong PATH (source/frozen tự check
+                    # lúc boot).
+                    $PyExe = Join-Path $WorkDir "python\python.exe"
+                    if (-not (Test-Path $PyExe)) { $PyExe = "python" }
                     foreach ($t in @("update", "apply-pack")) {
                         try {
-                            Start-Process -WindowStyle Hidden python `
+                            Start-Process -WindowStyle Hidden $PyExe `
                                 -ArgumentList "`"$PSScriptRoot\$t.py`"", "`"$WorkDir`"" `
                                 -WorkingDirectory $WorkDir
                             [void]$toolFail.Remove($t)

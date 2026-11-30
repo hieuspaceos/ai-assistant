@@ -20,8 +20,9 @@ primary platform; macOS/Linux works via `start.sh`. Supports
 the assistant remembers" story band, a real demo video, a B2B band
 with five clickable mock screens (fleet dashboard, employee machine,
 company pack, onboarding, offboarding), an FAQ, and download buttons
-(single file per OS — `troly` for macOS, `TroLyAI.exe` for Windows,
-see `scripts/build.sh`). All screens are rendered in HTML/CSS — no
+(macOS: single file `troly` (`scripts/build.sh` + sign-macos);
+Windows: `troly-<ver>-win-portable.zip` — extract → `start.bat`, bundles
+PSF-signed Python (`scripts/build-win-portable.sh`)). All screens are rendered in HTML/CSS — no
 screenshots — and every CSS change must bump the `style.css?v=N`
 query string (Cloudflare caches by URL).
 
@@ -285,8 +286,9 @@ ai-assistant/
 
 1. Send them **troly.hieuspace.com** — the download button points at
    the latest GitHub Release. On macOS it's just the single `troly`
-   file; Windows uses `start.bat` per `SETUP.md` (a packaged `.exe`
-   built by `scripts/build.sh` on a Windows machine).
+   file; Windows uses `start.bat` per `SETUP.md` (from the
+   `troly-<ver>-win-portable.zip` built by `scripts/build-win-portable.sh`
+   — Python embeddable đã-ký-PSF đi kèm, không cần cài Python).
 2. Done. The agent handles everything else with the learner.
 
 **Updates:** the portal checks GitHub Releases on open — a new version

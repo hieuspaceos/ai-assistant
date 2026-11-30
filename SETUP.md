@@ -1,22 +1,28 @@
 # Cài đặt một lần — xong dùng mãi
 
-> **Cách nhanh nhất (khuyến nghị):** tải file `troly` từ trang phát hành
-> → https://github.com/hieuspaceos/ai-assistant/releases/latest → chạy
-> là xong. File tự dựng mọi thứ trong `~/TroLyAI` rồi mở portal — không
-> cần Python, không cần các bước dưới.
-> *(macOS: file `troly` · Windows: file `TroLyAI.exe` — lấy đúng file cho máy mình.)*
+> **Cách nhanh nhất (khuyến nghị):**
 >
-> **Lần đầu mở bị máy "chặn"?** File `troly` cho macOS đã ký số +
-> notarize nên mở là chạy — không còn bước nào. Trên Windows có thể
-> gặp màn hình xanh SmartScreen (file `.exe` chưa ký — cảnh báo bình
-> thường, không phải virus): bấm **More info** rồi **Run anyway**.
+> - **Windows:** tải `troly-<phiên bản>-win-portable.zip` từ trang phát
+>   hành → https://github.com/hieuspaceos/ai-assistant/releases/latest
+>   → **chuột phải file zip → Extract All / Giải nén tất cả** → chọn
+>   `C:\TroLyAI` hoặc Desktop (tránh folder OneDrive — đồng bộ hoá có thể
+>   làm trợ lý chậm) → vào folder vừa giải nén, **double-click
+>   `start.bat`** → xong. Gói này **đã kèm sẵn Python của riêng nó** —
+>   không cần cài Python, không cần các bước dưới.
+> - **macOS:** tải file `troly` từ cùng trang → chạy là xong. File đã ký
+>   số + notarize nên mở là chạy.
 >
-> **Cập nhật sau này:** portal sẽ tự báo "Có bản mới" — bấm vào là ra
-> trang tải. Tải file mới chạy đè là xong, công cụ và cài đặt giữ
-> nguyên. Extension báo "bản cũ" thì xoá và Load unpacked lại.
+> **Lần đầu mở bị Windows hiện "màn hình xanh"?** Đôi khi Windows
+> SmartScreen hỏi kỹ khi bạn mở file lạ (`start.bat` hoặc trang tải) —
+> đó là Windows thận trọng với file mới, **không phải virus**: bấm
+> **More info / Thông tin thêm** rồi **Run anyway / Vẫn chạy**.
 >
-> Các bước thủ công bên dưới dành cho máy dev hoặc khi chưa có file `troly`
-> cho nền tảng của bạn.
+> **Cập nhật sau này:** app tự kiểm tra mỗi lần mở — có bản mới sẽ tự
+> tải về và áp dụng ở lần mở kế tiếp, công cụ và cài đặt giữ nguyên.
+> Extension báo "bản cũ" thì xoá và Load unpacked lại.
+>
+> Các bước thủ công bên dưới dành cho máy dev hoặc khi chưa có bản đóng
+> gói cho nền tảng của bạn.
 
 
 
@@ -72,10 +78,10 @@ gì thêm; **Terminal** — dạng dòng lệnh cho ai muốn trải nghiệm CL
 thật — mới cần ttyd. Không cài thì bấm nút Terminal sẽ thấy hướng
 dẫn thay thế.)*
 
-## Bước 4 — Cài Python (không bắt buộc, nhưng nên)
+## Bước 4 — Cài Python (bỏ qua nếu cài bằng zip portable)
 
-Trợ lý dùng Python cho nhiều việc lặt vặt (đọc Excel, nén ảnh, gọi
-extension…). Mở PowerShell, chạy:
+Bản portable Windows **đã kèm sẵn Python** — không cần bước này. Chỉ
+khi bạn chạy trợ lý từ source (clone repo), mở PowerShell và chạy:
 
 ```powershell
 winget install --id Python.Python.3.12 -e
@@ -91,7 +97,7 @@ cánh tay của trợ lý vươn vào trang web bạn đang mở — nhờ nó, 
 đọc được và thao tác trên Zalo Web, Outlook, trang quản trị website...
 mà bạn KHÔNG phải đăng nhập lại.
 
-Cần Python (đã cài ở Bước 4). Cài một lần:
+Cần Python (bản portable đã kèm sẵn; bản source cài ở Bước 4). Cài một lần:
 
 1. Mở **Chrome** hoặc **Edge**, gõ vào thanh địa chỉ:
    `chrome://extensions` (Edge: `edge://extensions`)
@@ -120,13 +126,17 @@ chỉ là không chạm được vào trang web đang mở.)*
 
 ## Bước 5.5 — Gói Python cho skill Excel/Word (tự động)
 
-Trợ lý tự cài các gói này vào môi trường riêng `.venv/` trong folder
-dữ liệu mỗi lần mở app — bạn không cần làm gì. Chỉ khi skill báo thiếu
-gói (máy offline lúc mở app lần đầu chẳng hạn), chạy tay:
+Bản **portable** đã kèm sẵn các gói này trong `python\Lib\site-packages`
+— không cần làm gì. Bản **source** thì trợ lý tự cài vào môi trường
+riêng `.venv/` trong folder dữ liệu mỗi lần mở app. Chỉ khi skill báo
+thiếu gói (máy offline lúc mở app lần đầu chẳng hạn), chạy tay:
 
 ```
 python3 tools/ensure-deps.py     # Windows: py tools\ensure-deps.py
 ```
+
+*(Bản portable báo thiếu gói = bundle lỗi — tải bản zip mới nhất rồi
+giải nén đè lên folder hiện tại.)*
 
 ## Bước 6 — Mở portal
 
@@ -163,8 +173,8 @@ macOS).
 2. Dán lệnh này rồi Enter — chọn đúng dòng theo cách bạn cài:
 
    ```powershell
-   # Cài bằng file TroLyAI.exe tải về:
-   powershell -ExecutionPolicy Bypass -File "$HOME\TroLyAI\tools\setup-agent-user.ps1"
+   # Cài bằng zip portable (giải nén ở C:\TroLyAI):
+   powershell -ExecutionPolicy Bypass -File "C:\TroLyAI\tools\setup-agent-user.ps1"
 
    # Hoặc nếu bạn có folder ai-assistant (tải source):
    powershell -ExecutionPolicy Bypass -File "$HOME\ai-assistant\tools\setup-agent-user.ps1"

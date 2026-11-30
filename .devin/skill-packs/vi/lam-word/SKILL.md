@@ -17,14 +17,15 @@ luôn ra file mới.
 ## Kiểm tra tool (lần đầu)
 
 ```bash
-PY=.venv/bin/python; [ -x "$PY" ] || PY=python3
-# Windows: PY=.venv\Scripts\python hoặc py
+PY=python/python.exe; [ -x "$PY" ] || PY=.venv/bin/python; [ -x "$PY" ] || PY=python3
+# Windows: PY=python\python.exe → .venv\Scripts\python → py
 $PY -c "import docx"
 ```
 
 Mọi lệnh python trong skill này chạy bằng `$PY`. Thiếu gói →
-`python3 tools/ensure-deps.py` — tạo `.venv/` riêng trong folder, không
-đụng Python hệ thống (launcher cũng tự chạy mỗi lần mở app). Cần cài thì
+`python3 tools/ensure-deps.py` — kiểm gói trong `python\` bundle
+(portable) hoặc tạo `.venv/` riêng (bản source), không đụng Python hệ
+thống (launcher cũng tự chạy mỗi lần mở app). Cần cài thì
 nói trước: *"mình cần cài một gói Python nhỏ để đọc Word — khoảng 30
 giây"*.
 

@@ -23,8 +23,11 @@ origin: troly.hieuspace.com/releases/   (file tĩnh — mirror ở đâu cũng
 collector: DATA/releases/{latest.json, <file>.zip}
    ↓ beacon 15' trả {"update": man} → update.py kéo
 máy NV: verify sha256 → verify sig (vendor-pubkey) → backup → stage
-        → launcher apply_pending() lúc mở app sau → backup-code-* giữ
-        → `troly --rollback` khi bản mới hỏng
+        → apply lúc mở app sau → backup-code-* giữ → rollback khi hỏng
+          · exe/frozen lane: launcher apply_pending() + `troly --rollback`
+          · portable lane (DATA==SRC): start.bat gọi apply-update.py
+            TRƯỚC khi mở bridge + `update.py --check` nền SAU;
+            rollback = `python\python.exe tools\apply-update.py --rollback`
 ```
 
 ### Vì sao ed25519 chứ không HMAC

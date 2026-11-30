@@ -86,9 +86,9 @@ nguyên khối secret-scan trong `build-release.sh`** (tách nó ra
 
 ## Checklist done
 
-- [ ] Script chạy sạch trên macOS → zip ~40-60MB
-- [ ] Trong zip: `python/pythonw.exe` là binary của python.org (verify
+- [x] Script chạy sạch trên macOS → zip ~40-60MB
+- [x] Trong zip: `python/pythonw.exe` là binary của python.org (verify
   bằng sha256 embeddable gốc), `Lib/site-packages/openpyxl` tồn tại
-- [ ] Secret-scan pass, không file nào ngoài whitelist payload
-- [ ] `start.bat` trong zip là bản đã patch (phase 02) hoặc bản gốc —
+- [x] Secret-scan pass, không file nào ngoài whitelist payload
+- [x] `start.bat` trong zip là bản đã patch (phase 02) hoặc bản gốc —
   script lấy từ repo nên tự theo state repo

@@ -56,35 +56,18 @@ zip -qr "$ZIP" \
     -x "*/__pycache__/*" "*.pyc" "tools/beacon.ps1.bak" \
     -x "collector.json" "collector-data/*"
 
-# --- 6. secret-scan nội dung zip ---
-python3 - "$ZIP" <<'PY'
-import re, sys, zipfile
-PAT = re.compile(
-    rb"(sk-[a-zA-Z0-9]{20,}|sk-ant-[a-zA-Z0-9-]{20,}"
-    rb"|AIza[0-9A-Za-z_-]{30,}|ghp_[0-9A-Za-z]{30,}"
-    rb"|AKIA[0-9A-Z]{16}|xox[baprs]-[0-9A-Za-z-]{10,}"
-    rb"|-----BEGIN (RSA |EC |OPENSSH |PGP )?PRIVATE KEY-----"
-    rb"|bridge\.token.*[0-9a-f]{32,})")
-hits = []
-with zipfile.ZipFile(sys.argv[1]) as z:
-    for n in z.namelist():
-        if n.endswith("/") or n.endswith((".png", ".jpg", ".ico",
-                                          ".zip", ".mp4")):
-            continue
-        m = PAT.search(z.read(n))
-        if m:
-            hits.append((n, m.group(0)[:40].decode("utf-8", "replace")))
-if hits:
-    for n, s in hits:
-        print(f"SECRET-SCAN FAIL: {n}: {s}…", file=sys.stderr)
-    sys.exit("release zip chứa thứ trông giống secret — dọn trước khi phát")
-print("secret-scan: sạch")
-PY
+# --- 6. secret-scan nội dung zip (dùng chung với build-win-portable) ---
+python3 scripts/secret-scan.py "$ZIP"
 
 # --- 7. ký ---
 [ -f "$KEY_FP" ] || die "thiếu private key — đặt ở $KEY_FP hoặc \$TROLY_RELEASE_KEY"
 python3 scripts/sign-release.py --key "$KEY_FP" --zip "$ZIP" \
     --version "$VER" --out "$OUT/manifest.json"
+
+# --- 8. portable Windows: zip chứa python.org embeddable đã-ký-PSF ---
+# artifact song song: troly-<ver>.zip → update qua manifest (máy đã
+# cài); troly-<ver>-win-portable.zip → link tải cho máy mới Windows.
+bash scripts/build-win-portable.sh "$VER"
 
 echo
 echo "RELEASE OK: $ZIP"
