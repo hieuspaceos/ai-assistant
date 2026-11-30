@@ -34,12 +34,12 @@ Vá consent + guard trước khi mọi tính năng khác đặt lên nó.
 - [x] **`261127-1130-trust-harness`** — hoàn-tác (checkpoint),
   doc-zalo selftest (ph-03). **ph-01 + ph-03 xong** (checkpoint+undo
   `test-checkpoint`; doc-zalo gate kiểm-người-nhận + kiểm-đã-gửi);
-  ph-02/04 sang Đợt 3 — giữ folder cho spec 2 phase đó.
+  ph-02 xong ở Đợt 3 (skill-verify endpoint `2b2f25f`); còn ph-04 — giữ folder cho spec.
 
 ## Đợt 3 — Song song / độc lập (làm khi rảnh, thứ tự tuỳ ý)
 
 - [x] `no-llm-macro` **ph-02** — chip gợi ý "lưu thành công cụ".
-- [ ] `trust-harness` **ph-02** — skill-verify endpoint.
+- [x] `trust-harness` **ph-02** — skill-verify endpoint.
 - [ ] `trust-harness` **ph-04** — quyền 15 phút (card-UI chạy SAU
   consent-learns 02 để khỏi đạp nhau ở `.perm` render).
 - [~] **`261127-0026-phong-van-upgrade`** — buổi phỏng vấn theo D1–D8;
