@@ -17,7 +17,8 @@ Luật so khớp INDEX: mỗi dòng `- [x]`/`- [~]`/`- [ ]`/`[~O]` gom về
 plan qua full-id `NNNNNN-NNNN-xxx` ĐẦU TIÊN trên dòng (note "sau
 <id-khác>" không tính) hoặc short-name khớp slug folder plan (dòng
 phase-lẻ như `trust-harness` **ph-02**). Plan còn dòng không-x nào
-thì expected = trạng thái đó; chỉ toàn `[x]` mới là done. `blocked`
+thì chưa done: trộn `[x]` + không-x → `in_progress` (một phần xong);
+chỉ toàn `[x]` mới là done; chỉ không-x → trạng thái đó. `blocked`
 không biểu diễn được trong INDEX → không tính là lệch.
 """
 import json, os, re, sys, datetime
@@ -97,7 +98,12 @@ def index_expect():
     expect = {}
     for pid, sts in marks.items():
         open_sts = sts - {"done"}
-        expect[pid] = sorted(open_sts)[0] if open_sts else "done"
+        if not open_sts:
+            expect[pid] = "done"
+        elif "done" in sts:
+            expect[pid] = "in_progress"   # trộn x + mở → đang dở
+        else:
+            expect[pid] = sorted(open_sts)[0]
     return expect
 
 
