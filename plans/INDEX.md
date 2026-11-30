@@ -9,7 +9,7 @@ Quy ước checkbox: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong ·
 `plans/_done/` (nếu _done đã xoá thì xoá luôn folder — git giữ lịch sử)
 và xoá dòng khỏi file này.
 
-Cập nhật: 30-11. Còn 14 plan.
+Cập nhật: 30-11. Còn 13 plan.
 
 ---
 
@@ -33,10 +33,6 @@ Vá consent + guard trước khi mọi tính năng khác đặt lên nó.
   e2e-personal mục D trên browser thật + extension.**
 - [ ] **`261127-1130-trust-harness`** — hoàn-tác (checkpoint),
   doc-zalo selftest (ph-03). **ph-01, 03** ở đây; ph-02/04 sang Đợt 3.
-- [~] **`261127-1900-consent-learns`** — consent học: bind-duyệt,
-  standing "đừng hỏi lại", trust-tier pack, advisor, task.source.
-  Thứ tự phase: **01 → 02 → 04 → 05 → 06 → 03** (sau harden-06).
-  xong 01,02,04,05,06; còn **ph-03 advisor-lane** — phase cuối.
 
 ## Đợt 3 — Song song / độc lập (làm khi rảnh, thứ tự tuỳ ý)
 

@@ -289,6 +289,8 @@ const STR = {
     denyPfx: 'Trợ lý không làm được việc này — luật công ty chặn: ',
     permExpire: 'tự hết hạn sau ', permExpired: 'hết hạn — nhờ trợ lý lại nhé',
     permDontAsk: 'Lần sau đừng hỏi chuyện này',
+    permAdviceBlock: 'Trợ lý phụ nghĩ việc này đáng cân nhắc: ',
+    permAdviceAsk: 'Trợ lý phụ gợi ý bạn đọc kỹ: ',
   },
   en: {
     hints: [{label: 'Start the interview', text: '/interview'},
@@ -307,6 +309,8 @@ const STR = {
     denyPfx: 'The assistant cannot do this — blocked by company policy: ',
     permExpire: 'expires in ', permExpired: 'expired — ask the assistant again',
     permDontAsk: "Don't ask this again",
+    permAdviceBlock: 'The helper advisor thinks this is worth reconsidering: ',
+    permAdviceAsk: 'The helper advisor suggests reading carefully: ',
   },
 };
 let S = STR.vi;
@@ -450,6 +454,19 @@ function addPerm(ev) {
     w.style.fontSize = '.92em';
     w.textContent = ev.why;
     d.appendChild(w);
+  }
+  // Advisor lane (consent-learns ph-03): não phụ rẻ đã soi action trước
+  // khi card hiện — verdict đáng chú ý kèm lý do một câu. Quyền quyết
+  // vẫn là nút của học viên (advisor không auto-pass/reject gì).
+  if (ev.advice && ev.advice.reason) {
+    const a = document.createElement('div');
+    a.className = 'perm-title';
+    a.style.opacity = '.75';
+    a.style.fontSize = '.92em';
+    a.textContent = (ev.advice.verdict === 'block_suggestion'
+                     ? S.permAdviceBlock : S.permAdviceAsk)
+                    + ev.advice.reason;
+    d.appendChild(a);
   }
   // Countdown TTL (consent-harden ph-06): card chỉ sống ~10 phút — hiện
   // số đếm lùi để học viên biết thẻ sắp chết thay vì treo giả. Hết hạn

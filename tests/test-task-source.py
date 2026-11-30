@@ -137,16 +137,17 @@ def prompt_bg(body):
     return t
 
 def wait_done(cur, need_user=True):
-    """Poll tới done của LƯỢT này (done chỉ tính sau user_msg của nó —
-    done dư lượt trước có thể còn trong store)."""
+    """Poll tới done của LƯỢT này — done dư của lượt trước có thể nằm
+    CÙNG batch trước user_msg: chỉ tính done xuất hiện SAU vị trí
+    user_msg của lượt này trong stream tích lũy."""
     evs = []
-    seen_user = not need_user
     for _ in range(60):
         e2, cur = evs_since(cur)
         evs += e2
-        if any(e.get("t") == "user_msg" for e in e2):
-            seen_user = True
-        if seen_user and any(e.get("t") == "done" for e in e2):
+        ui = (max((i for i, e in enumerate(evs)
+                   if e.get("t") == "user_msg"), default=-1)
+              if need_user else 0)
+        if ui >= 0 and any(e.get("t") == "done" for e in evs[ui + 1:]):
             break
         time.sleep(0.3)
     return evs, cur

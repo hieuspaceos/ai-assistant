@@ -206,6 +206,23 @@ def load_brain():
             _brain_cmd_denied(str(b.get("terminal") or "").lower()):
         term = ""
     out["terminal"] = term or base.get("terminal") or out["cmd"]
+    # Advisor lane (consent-learns ph-03): não phụ rẻ khai trong
+    # brain.json.advisor {cmd, args, timeout}. Cùng luật cmd trần +
+    # deny-list như não chính — cmd lạ/bị cấm → bỏ advisor (không
+    # spawn interpreter trần làm "não"). POP khỏi out trước: dict thô
+    # của file không được trôi qua khi validate fail.
+    adv = out.pop("advisor", None)
+    if isinstance(adv, dict) and adv.get("cmd") \
+            and re.fullmatch(r"[A-Za-z0-9_.-]+", str(adv["cmd"])) \
+            and not _brain_cmd_denied(str(adv["cmd"]).lower()):
+        try:
+            _to = float(adv.get("timeout") or 8)
+        except (TypeError, ValueError):
+            _to = 8.0
+        out["advisor"] = {"cmd": str(adv["cmd"]),
+                          "args": [str(a)[:500]
+                                   for a in (adv.get("args") or [])][:8],
+                          "timeout": min(30.0, max(2.0, _to))}
     return out
 
 event_store = []          # các event còn giữ (đầu store có thể đã bị cắt)
@@ -237,7 +254,7 @@ STANDING_FP = os.path.join(os.path.abspath(CWD),
 _consent_lock = threading.Lock()
 
 def _audit_consent(rid, action, summary, who, at, result, bind=None,
-                   source="user", grant=None):
+                   source="user", grant=None, advisor=None):
     row = {"audit_id": str(rid), "action": action,
            "summary": str(summary)[:200], "who": who,
            "at": int(at or 0), "decided": int(time.time()),
@@ -251,6 +268,8 @@ def _audit_consent(rid, action, summary, who, at, result, bind=None,
         row["grant"] = {"created_by": str(grant.get("created_by") or "")[:80],
                         "grant_scope": str(grant.get("grant_scope") or "")[:160],
                         "expires": int(grant.get("expires") or 0)}
+    if advisor:                 # ph-03 — verdict não phụ đã soi trước card
+        row["advisor"] = str(advisor)[:40]
     try:
         with _consent_lock:
             os.makedirs(os.path.dirname(CONSENT_FP), exist_ok=True)
@@ -796,7 +815,7 @@ def _native_confirm(rid):
                        "expired" if timed_out else
                        ("allow:ok" if approved else "deny"),
                        rec.get("bind"), rec.get("source", "user"),
-                       rec.get("grant"))
+                       rec.get("grant"), rec.get("advisor"))
     if rec is None or not approved:
         return
     try:
@@ -913,7 +932,7 @@ def _perm_native_confirm(rid):
                    "expired" if timed_out else
                    ("allow:" + str(pick) if pick is not None else "deny"),
                    rec.get("bind"), rec.get("source", "user"),
-                   rec.get("grant"))
+                   rec.get("grant"), rec.get("advisor"))
     try:
         if acp and not acp.dead:
             acp.send(payload)
@@ -941,7 +960,7 @@ def _perm_sweeper():
             _audit_consent(rid, kind, (rec.get("ev") or {}).get("title")
                            or rec.get("title") or "", "expired",
                            rec.get("ts"), "expired", rec.get("bind"),
-                           rec.get("source", "user"), rec.get("grant"))
+                           rec.get("source", "user"), rec.get("grant"), rec.get("advisor"))
             broadcast({"t": "perm_expired", "id": rid})
             if kind == "perm":
                 try:
@@ -1151,6 +1170,7 @@ class Acp:
         self._stderr_tail = collections.deque(maxlen=64)  # stderr gần nhất
         self.proc = None
         self.brain_id = brain.get("id", brain["cmd"])
+        self._quiet = getattr(self, "_quiet", False)  # Advisor set trước
         try:
             # env scrub (content-guard ph-3.5): não + mọi process con của
             # nó trong sandbox thừa hưởng env user — `printenv` trong
@@ -1161,7 +1181,7 @@ class Acp:
                 windows=(platform.system() == "Windows"),
                 extra=load_env_extra(
                     os.path.join(os.path.abspath(CWD), ".devin")))
-            if dropped:
+            if dropped and not self._quiet:
                 broadcast({"t": "env_scrub", "dropped": dropped})
             self.proc = subprocess.Popen(
                 _sandbox_wrap([brain["cmd"]] +
@@ -1172,9 +1192,10 @@ class Acp:
         except OSError:
             # binary não chưa cài → báo UI, bridge vẫn sống để học viên đổi não
             self.dead = True
-            broadcast({"t": "err",
-                       "msg": "không chạy được '" + brain["cmd"] +
-                              "' — não trợ lý chưa cài. Vào mục Cài đặt đổi sang não khác."})
+            if not self._quiet:
+                broadcast({"t": "err",
+                           "msg": "không chạy được '" + brain["cmd"] +
+                                  "' — não trợ lý chưa cài. Vào mục Cài đặt đổi sang não khác."})
             return
         threading.Thread(target=self._reader, daemon=True).start()
         # stderr PHẢI luôn có người đọc (kể cả khi handshake fail) — pipe
@@ -1269,6 +1290,14 @@ class Acp:
                 # send vào não đã chết (BrokenPipe) hoặc lỗi dispatch lạ —
                 # không được để reader chết, nếu không dead không bao giờ
                 # được set và self-heal ở /api/prompt không chạy
+                try:
+                    import traceback
+                    with open(BRAIN_STDERR_FP, "a",
+                              encoding="utf-8") as _df:
+                        _df.write("DISPATCH-ERR "
+                                  + traceback.format_exc()[:2000] + "\n")
+                except Exception:
+                    pass
                 continue
         # stdout đóng = devin acp chết → báo UI thay vì để chat treo im lặng.
         # expect_death: chính bridge giết (watchdog timeout/đổi não) —
@@ -1278,10 +1307,11 @@ class Acp:
         # timeout (server bind/respawn bị trễ khi não không lên được)
         for ev in list(self._waiters.values()):
             ev.set()
-        if not self.expect_death:
+        if not self.expect_death and not self._quiet:
             # dịch stderr tail thành card lỗi học viên đọc được (stderr
             # thô chỉ nằm trong .logs/brain-stderr.log — có thể chứa
-            # token/path, không đưa lên UI)
+            # token/path, không đưa lên UI). Process phụ (advisor) chết
+            # → im lặng, chỉ mất lớp soi.
             _brain_err_card(self._stderr_tail)
 
     def _dispatch(self, m):
@@ -1415,54 +1445,13 @@ class Acp:
                 except Exception:
                     pass
                 return
-            with store_lock:
-                if len(perm_pending) >= PERM_MAX:
-                    for _r in perm_pending.values():
-                        _kill_proc(_r)
-                    perm_pending.clear()
-                # Cap dialog native y gate_local — não spam
-                # request_permission trước đây cũng được một osascript
-                # mỗi card. Đạt trần → báo lỗi JSON-RPC cho não ngay
-                # (không đăng ký card, không downgrade — não chọn lại).
-                native_full = NATIVE_GATE \
-                    and _native_pending() >= NATIVE_MAX
-                # id trùng card đang mở = não CỐ Ý che card khác: đọc được
-                # id card local qua /api/poll → trùng id thì respond ưu
-                # tiên nhánh nào cũng là bẫy (bấm "Đồng ý" cho grant folder
-                # mà resolve tool call của não). Từ chối + báo lỗi — agent
-                # chân chính chọn id khác.
-                dup = (m["id"] in perm_pending or m["id"] in local_pending)
-                if not dup and not native_full:
-                    perm_pending[m["id"]] = {
-                        "options": {o["optionId"] for o in opts},
-                        "opts": opts, "title": title,
-                        "bind": _perm_bind(tc, title),
-                        "kind": str(tc.get("kind") or "")[:60],
-                        "source": tsrc, "grant": task_grant[0],
-                        "native": NATIVE_GATE, "proc": None,
-                        "ts": time.time()}
-            if dup or native_full:
-                try:
-                    self.send({"jsonrpc": "2.0", "id": m["id"],
-                               "error": {"code": -32602,
-                                         "message": "id trùng card đang mở"
-                                         if dup else
-                                         "đang có thẻ xác nhận chờ — duyệt "
-                                         "hoặc huỷ trước đã"}})
-                except Exception:
-                    pass
-                return
-            # native=True (macOS): nút Đồng ý chỉ ở hộp thoại hệ điều hành —
-            # não cầm token + tự khai id nên Origin thuần vẫn forge được
-            ev_perm = {"t": "perm", "id": m["id"], "title": title,
-                       "exp": int(time.time()) + PERM_TTL,
-                       "options": opts, "native": NATIVE_GATE}
-            if org_hit:     # rule "ask": card hiện lý do của luật cty
-                ev_perm["why"] = org_hit["why"]
-            broadcast(ev_perm)
-            if NATIVE_GATE:
-                threading.Thread(target=_perm_native_confirm,
-                                 args=(m["id"],), daemon=True).start()
+            # Advisor lane (consent-learns ph-03): não phụ soi action
+            # trong thread riêng RỒI card mới hiện — _reader não chính
+            # quay lại ngay, advisor timeout không chặn stream text.
+            threading.Thread(
+                target=_perm_card_open,
+                args=(self, m["id"], tc, opts, title, org_hit, tsrc),
+                daemon=True).start()
             return
         if m.get("method") != "session/update":
             # Request lạ từ agent (vd: fs/read_text_file, fs/write_text_file,
@@ -1493,6 +1482,179 @@ class Acp:
 
 acp = None   # spawn_brain() gần cuối file gán instance thật (load_json
              # cần được định nghĩa trước khi load_brain chạy)
+
+# ---------- advisor lane (consent-learns ph-03) ----------
+# Não phụ rẻ soi action gated TRƯỚC khi card xin phép hiện — đệm giữa
+# "hỏi mọi thứ" (mệt-card) và "tự quyết" (nguy hiểm). Process ACP riêng
+# với lifecycle riêng: chết/timeout → chỉ mất lớp soi, KHÔNG fail-open
+# hành động (card vẫn hiện cho học viên quyết).
+# PY_ONLY_OK: ps1 chưa quản process não thứ hai — card hiện bình thường,
+# thiếu lớp soi (safe-degrade đúng spec).
+advisor_proc = None
+advisor_lock = threading.Lock()
+ADVISOR_VERDICTS = ("safe", "worth_asking", "block_suggestion")
+
+class Advisor(Acp):
+    """Acp con cho não phụ: tái dùng handshake/call_sync/reader của cha
+    nhưng _dispatch không broadcast gì lên UI (ready/done/err của não
+    phụ không phải trạng thái chat) và TỪ CHỐI mọi request của nó —
+    advisor chỉ được nói, không được xin quyền hay đọc/ghi file."""
+    def __init__(self, cfg):
+        self._quiet = True    # phải set trước super().__init__ spawn proc
+        self._buf = ""
+        super().__init__({"id": "advisor:" + cfg["cmd"],
+                          "cmd": cfg["cmd"],
+                          "args": cfg.get("args") or []})
+
+    def _dispatch(self, m):
+        mid = m.get("id")
+        if mid in self._waiters and ("result" in m or "error" in m):
+            self._replies[mid] = m
+            self._waiters[mid].set()
+        if self.session_id is None \
+                and isinstance(m.get("result"), dict) \
+                and m["result"].get("sessionId"):
+            self.session_id = m["result"]["sessionId"]
+            return
+        if m.get("method") == "session/update":
+            u = (m.get("params") or {}).get("update") or {}
+            if u.get("sessionUpdate") == "agent_message_chunk":
+                t = (u.get("content") or {}).get("text")
+                if t:
+                    self._buf += str(t)[:8192]
+            return
+        # session/request_permission, fs/*, terminal/*… → từ chối hết
+        if m.get("id") is not None and m.get("method"):
+            try:
+                self.send({"jsonrpc": "2.0", "id": m["id"],
+                           "error": {"code": -32601,
+                                     "message": "advisor read-only"}})
+            except Exception:
+                pass
+
+def _advisor_verdict(text):
+    """Bóc verdict JSON đầu tiên trong reply não phụ →
+    {"verdict","reason"}; không parse được/verdict lạ → "unclear"."""
+    m = re.search(r'\{[^{}]*"verdict"[^{}]*\}', text or "")
+    if not m:
+        return {"verdict": "unclear", "reason": ""}
+    try:
+        v = json.loads(m.group(0))
+    except json.JSONDecodeError:
+        return {"verdict": "unclear", "reason": ""}
+    if str(v.get("verdict") or "") not in ADVISOR_VERDICTS:
+        return {"verdict": "unclear", "reason": ""}
+    return {"verdict": str(v["verdict"]),
+            "reason": str(v.get("reason") or "")[:200]}
+
+def _advisor_ask(title, tc, bind):
+    """Gọi não phụ đánh giá action sắp xin phép. Trả None khi brain.json
+    không cấu hình advisor (không audit field); dict verdict (gồm
+    "down"/"unclear") trong mọi trường hợp khác — không bao giờ raise,
+    không bao giờ chặn card."""
+    global advisor_proc
+    cfg = load_brain().get("advisor")
+    if not cfg:
+        return None
+    timeout = cfg["timeout"]
+    with advisor_lock:
+        if advisor_proc is None or advisor_proc.dead:
+            advisor_proc = Advisor(cfg)
+            if advisor_proc.dead:
+                return {"verdict": "down", "reason": ""}
+            r = advisor_proc.call_sync("initialize", {
+                "protocolVersion": 1,
+                "clientCapabilities": {"fs": {"readTextFile": False,
+                                              "writeTextFile": False},
+                                       "terminal": False}},
+                timeout=timeout)
+            if not (r and r.get("result") is not None):
+                advisor_proc.dead = True
+                return {"verdict": "down", "reason": ""}
+            advisor_proc.call_sync("session/new",
+                                   {"cwd": CWD, "mcpServers": []},
+                                   timeout=timeout)
+            if not advisor_proc.session_id:
+                advisor_proc.dead = True
+                return {"verdict": "down", "reason": ""}
+        advisor_proc._buf = ""
+        payload = ("Bạn là trợ lý phụ soi an toàn cho trợ lý văn phòng "
+                   "của người không biết kỹ thuật. Đánh giá hành động "
+                   "trợ lý chính sắp xin phép. Trả lời ĐÚNG một dòng "
+                   "JSON, không chữ nào khác: {\"verdict\":\"safe\"|"
+                   "\"worth_asking\"|\"block_suggestion\",\"reason\":"
+                   "\"một câu ngắn tiếng Việt\"}. safe = việc thường "
+                   "ngày không rủi ro; worth_asking = người dùng nên "
+                   "đọc kỹ trước khi duyệt; block_suggestion = đáng "
+                   "cân nhắc không làm.\nHành động: "
+                   + json.dumps({"title": title[:200],
+                                 "kind": str(tc.get("kind") or "")[:60],
+                                 "bind": bind}, ensure_ascii=False)[:2000])
+        r = advisor_proc.call_sync("session/prompt", {
+            "sessionId": advisor_proc.session_id,
+            "prompt": [{"type": "text", "text": payload}]},
+            timeout=timeout)
+        if r is None:
+            return {"verdict": "down", "reason": ""}
+        return _advisor_verdict(advisor_proc._buf)
+
+def _perm_card_open(acp_obj, mid, tc, opts, title, org_hit, tsrc):
+    """Thread riêng cho bước cuối của request_permission: advisor soi
+    (bounded timeout) RỒI mới đăng ký + broadcast card. Không chạy
+    trong _reader của não chính — advisor timeout không được chặn
+    stream text/event đang đến."""
+    adv = _advisor_ask(title, tc, _perm_bind(tc, title))
+    with store_lock:
+        if len(perm_pending) >= PERM_MAX:
+            for _r in perm_pending.values():
+                _kill_proc(_r)
+            perm_pending.clear()
+        # Cap dialog native y gate_local — não spam request_permission
+        # trước đây cũng được một osascript mỗi card. Đạt trần → báo lỗi
+        # JSON-RPC cho não ngay (không đăng ký card, não chọn lại).
+        native_full = NATIVE_GATE and _native_pending() >= NATIVE_MAX
+        # id trùng card đang mở = não CỐ Ý che card khác: đọc được id
+        # card local qua /api/poll → trùng id thì respond ưu tiên nhánh
+        # nào cũng là bẫy. Từ chối + báo lỗi — agent chân chính chọn
+        # id khác.
+        dup = (mid in perm_pending or mid in local_pending)
+        if not dup and not native_full:
+            perm_pending[mid] = {
+                "options": {o["optionId"] for o in opts},
+                "opts": opts, "title": title,
+                "bind": _perm_bind(tc, title),
+                "kind": str(tc.get("kind") or "")[:60],
+                "source": tsrc, "grant": task_grant[0],
+                "advisor": (adv or {}).get("verdict"),
+                "native": NATIVE_GATE, "proc": None,
+                "ts": time.time()}
+    if dup or native_full:
+        try:
+            acp_obj.send({"jsonrpc": "2.0", "id": mid,
+                          "error": {"code": -32602,
+                                    "message": "id trùng card đang mở"
+                                    if dup else
+                                    "đang có thẻ xác nhận chờ — duyệt "
+                                    "hoặc huỷ trước đã"}})
+        except Exception:
+            pass
+        return
+    # native=True (macOS): nút Đồng ý chỉ ở hộp thoại hệ điều hành —
+    # não cầm token + tự khai id nên Origin thuần vẫn forge được
+    ev_perm = {"t": "perm", "id": mid, "title": title,
+               "exp": int(time.time()) + PERM_TTL,
+               "options": opts, "native": NATIVE_GATE}
+    if org_hit:     # rule "ask": card hiện lý do của luật cty
+        ev_perm["why"] = org_hit["why"]
+    # verdict đáng chú ý (worth_asking/block_suggestion) → card hiện
+    # lời khuyên của não phụ; safe/down/unclear chỉ nằm trong audit.
+    if adv and adv.get("verdict") in ("worth_asking",
+                                     "block_suggestion"):
+        ev_perm["advice"] = adv
+    broadcast(ev_perm)
+    if NATIVE_GATE:
+        threading.Thread(target=_perm_native_confirm,
+                         args=(mid,), daemon=True).start()
 
 # ---------- permissions.json + connections.json (Phase 0) ----------
 
@@ -2757,7 +2919,7 @@ class Handler(BaseHTTPRequestHandler):
                                            "allow:" + str(pick),
                                            rec.get("bind"),
                                            rec.get("source", "user"),
-                                           rec.get("grant"))
+                                           rec.get("grant"), rec.get("advisor"))
                             try:
                                 if acp and not acp.dead:
                                     acp.send({"jsonrpc": "2.0",
@@ -2774,7 +2936,7 @@ class Handler(BaseHTTPRequestHandler):
                                            "typed-yes", rec.get("ts"),
                                            "allow:ok", rec.get("bind"),
                                            rec.get("source", "user"),
-                                           rec.get("grant"))
+                                           rec.get("grant"), rec.get("advisor"))
                             try:
                                 rec["apply"]()
                             except Exception as e:
@@ -2985,7 +3147,7 @@ class Handler(BaseHTTPRequestHandler):
                                "button", lrec["ts"], "allow:ok",
                                lrec.get("bind"),
                                lrec.get("source", "user"),
-                               lrec.get("grant"))
+                               lrec.get("grant"), lrec.get("advisor"))
                 try:
                     lrec["apply"]()
                 except Exception as e:
@@ -2998,7 +3160,7 @@ class Handler(BaseHTTPRequestHandler):
                                "button", lrec["ts"], "deny",
                                lrec.get("bind"),
                                lrec.get("source", "user"),
-                               lrec.get("grant"))
+                               lrec.get("grant"), lrec.get("advisor"))
                 p = lrec.get("proc")
                 if p is not None:
                     try:
@@ -3034,7 +3196,7 @@ class Handler(BaseHTTPRequestHandler):
         _audit_consent(rid, "perm", rec.get("title") or "", "button",
                        rec.get("ts"), "deny" if oid == "__cancel__"
                        else "allow:" + str(oid), rec.get("bind"),
-                       rec.get("source", "user"), rec.get("grant"))
+                       rec.get("source", "user"), rec.get("grant"), rec.get("advisor"))
         if oid != "__cancel__" and data.get("remember"):
             _standing_add(rec)
         try:
@@ -3093,8 +3255,24 @@ class Handler(BaseHTTPRequestHandler):
         title = (f"Đổi não sang {preset['label']}?" if preset
                  else f"Chạy lệnh tùy ý \"{disp}\" làm não?")
         def _apply(b=b):
+            # field advisor (ph-03) nằm ngoài preset/custom form — giữ
+            # lại khi đổi não kẻo mất cấu hình não phụ
+            cur = load_json(BRAIN_FP, {})
+            if isinstance(cur, dict) and cur.get("advisor") is not None:
+                b["advisor"] = cur["advisor"]
             save_json(BRAIN_FP, b)
             spawn_brain()
+            # advisor config có thể đã đổi theo file mới — giết process
+            # cũ, lần soi sau spawn lại theo config hiện tại
+            global advisor_proc
+            old_adv = advisor_proc
+            advisor_proc = None
+            if old_adv and old_adv.proc:
+                old_adv.expect_death = True
+                try:
+                    old_adv.proc.terminate()
+                except Exception:
+                    pass
         rid = gate_local(title, _apply)
         self._gate_resp(rid, "đã gửi thẻ xác nhận vào chat — bấm Đồng ý để đổi não")
 

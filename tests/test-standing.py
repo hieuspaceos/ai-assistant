@@ -286,13 +286,14 @@ try:
     t = prompt_bg()
     t.join(8)
     evs = []
-    seen_user = False   # done dư của lượt 1 có thể còn lại trong store —
-    for _ in range(40): # chỉ tính done đến SAU user_msg của lượt này
+    for _ in range(40):
         e2, cur = evs_since(cur)
         evs += e2
-        if any(e.get("t") == "user_msg" for e in e2):
-            seen_user = True
-        if seen_user and any(e.get("t") == "done" for e in e2):
+        # done dư của lượt trước có thể nằm CÙNG batch trước user_msg —
+        # chỉ tính done xuất hiện SAU user_msg của lượt này
+        ui = max((i for i, e in enumerate(evs)
+                  if e.get("t") == "user_msg"), default=-1)
+        if ui >= 0 and any(e.get("t") == "done" for e in evs[ui + 1:]):
             break       # perm:auto luôn được phát trước done của lượt
         time.sleep(0.3)
     ts = [e.get("t") for e in evs]

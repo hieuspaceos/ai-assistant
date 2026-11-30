@@ -10,7 +10,7 @@ Bản đồ file theo vai trò. Inventory thật: `git ls-files`.
 | `README.md` | Giới thiệu + cấu trúc folder |
 | `SETUP.md` | Hướng dẫn cài cho học viên (Windows Terminal, Devin CLI, ttyd) |
 | `start.bat` / `start.sh` | Launcher: serve :8080 + chat-bridge :7682 + ext-bridge :7684 + ttyd :7681 (chỉ khi `config.terminal` — mặc định TẮT, tiết RAM) + mở browser |
-| `brain.json` | "Não" agent đang dùng — `{id,label,cmd,args,terminal}`; mặc định devin, đổi trong onboarding/panel Cài đặt hoặc `POST /api/brain` |
+| `brain.json` | "Não" agent đang dùng — `{id,label,cmd,args,terminal}`; mặc định devin, đổi trong onboarding/panel Cài đặt hoặc `POST /api/brain`. Field phụ `advisor {cmd,args,timeout}` (tuỳ chọn, ph-03) = não rẻ soi action gated trước card — giữ nguyên khi đổi não chính |
 
 ## tools/ — các bridge và tiện ích (chỉ runtime — ship vào bản cài)
 
