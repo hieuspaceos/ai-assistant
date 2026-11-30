@@ -159,10 +159,42 @@ async function ensureContent(tabId) {
 const freshTabs = new Set();
 // tab đóng thì gỡ id khỏi set — nếu không id tích luỹ vô hạn (tab id churn
 // qua nhiều ngày). Cap thêm cho chắc dù onRemoved đã dọn.
-chrome.tabs.onRemoved.addListener(id => freshTabs.delete(id));
+chrome.tabs.onRemoved.addListener(id => { freshTabs.delete(id); unmarkTab(id); });
 function markFresh(id) {
   if (freshTabs.size > 1000) freshTabs.clear();
   freshTabs.add(id);
+}
+
+// ── Tab-marker (consent-harden ph-03) ─────────────────────────────
+// Consent hữu hình: học viên NHÌN THẤY tab nào trợ lý đang lái —
+// badge "AI" cam trên icon extension + chấm góc trong trang (content
+// script tlai-marker). Mỗi action điều khiển re-arm timer 30s; hết
+// thao tác thì marker tự gỡ — không để tab "bị đánh dấu mãi" sau khi
+// agent xong việc.
+const markTimers = {};   // tabId -> timeout id
+const TAB_ACTIONS = new Set([
+  'click', 'type', 'key', 'scroll', 'paste', 'rect', 'snapshot',
+  'query', 'read', 'fetch', 'dom', 'styles', 'assets', 'css',
+  'scrollables', 'tclick', 'tright', 'tmove', 'ttype', 'tinsert',
+  'tkey', 'activate', 'screenshot',
+]);
+function markTab(id) {
+  if (!id) return;
+  try {
+    chrome.action.setBadgeText({ tabId: id, text: ' AI' });
+    chrome.action.setBadgeBackgroundColor({ tabId: id, color: '#b3541e' });
+    sendToTab(id, { action: 'tlai-marker', on: true }).catch(() => {});
+  } catch (e) {}
+  clearTimeout(markTimers[id]);
+  markTimers[id] = setTimeout(() => unmarkTab(id), 30000);
+}
+function unmarkTab(id) {
+  clearTimeout(markTimers[id]);
+  delete markTimers[id];
+  try {
+    chrome.action.setBadgeText({ tabId: id, text: '' });
+    sendToTab(id, { action: 'tlai-marker', on: false }).catch(() => {});
+  } catch (e) {}
 }
 
 // ── Sự kiện THẬT qua chrome.debugger (CDP Input domain) ─────────────
@@ -266,6 +298,10 @@ async function handle(action, p) {
         return { ok: false, err: 'tab không còn đúng trang',
                  url: t0 && t0.url };
     }
+    // Tab-marker: mọi action điều khiển tab → đánh dấu 30s (re-arm mỗi
+    // lần act — marker tự gỡ khi agent xong việc, consent hữu hình).
+    if (TAB_ACTIONS.has(action))
+      markTab(p.tabId || await activeTabId());
     switch (action) {
       case 'tabs': {
         const tabs = await chrome.tabs.query({});
@@ -278,6 +314,7 @@ async function handle(action, p) {
         if (u && !/^https?:\/\//i.test(u))
           return { ok: false, err: 'chỉ mở được URL http(s)' };
         const t = await chrome.tabs.create({ url: u || 'about:blank', active: true });
+        markTab(t.id);          // tab agent vừa mở cũng đánh dấu ngay
         return { ok: true, tabId: t.id };
       }
       case 'activate': {

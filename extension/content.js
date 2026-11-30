@@ -442,6 +442,27 @@ const ACTIONS = {
     return { ok: true, items: out };
   },
   wait: p => new Promise(r => setTimeout(() => r({ ok: true }), Math.min(p.ms || 1000, 5000))),
+  // Tab-marker (ph-03): chấm nhãn "Trợ lý đang điều khiển" góc trang khi
+  // bridge act trên tab này — consent hữu hình, học viên nhìn thấy tab
+  // nào đang bị lái. Tự gỡ theo timer bên background (30s không act).
+  'tlai-marker': p => {
+    let el = document.getElementById('tlai-ctl-marker');
+    if (p.on) {
+      if (el) return { ok: true };
+      el = document.createElement('div');
+      el.id = 'tlai-ctl-marker';
+      el.textContent = '● Trợ lý AI đang điều khiển tab này';
+      el.setAttribute('style',
+        'position:fixed;bottom:10px;left:10px;z-index:2147483647;' +
+        'background:#b3541e;color:#fff;font:12px/1.4 sans-serif;' +
+        'padding:5px 10px;border-radius:14px;opacity:.92;' +
+        'pointer-events:none;box-shadow:0 1px 6px rgba(0,0,0,.3)');
+      document.documentElement.appendChild(el);
+    } else if (el) {
+      el.remove();
+    }
+    return { ok: true };
+  },
 };
 
 window.__troLyAI_handler = (msg, _s, sendResponse) => {

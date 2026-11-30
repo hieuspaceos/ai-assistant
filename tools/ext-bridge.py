@@ -306,6 +306,153 @@ def send_json(sock, obj, code=200, origin=None):
         f"{cors}Access-Control-Allow-Headers: Content-Type, X-Bridge-Token\r\n"
         f"Content-Length: {len(b)}\r\n\r\n").encode() + b)
 
+# ---------- loop-budget (consent-harden ph-03) ----------
+# Không có chống-lặp nào → agent kẹt là "chết mềm" khó thấy nhất. Đếm
+# theo (tab, host+path): cùng sig + state không đổi = circle; cùng sig +
+# state đổi = repeat (ít nghi); scroll liên tiếp chạm biên = nghi lặp;
+# steps/trang → PATH_ASK nhắc, PATH_HALT chặn. Reset khi url/fragment
+# đổi (SPA đổi hội thoại = "trang mới") hoặc content-hash đổi; hỏi học
+# viên KHÔNG reset đếm.
+_loop = {}              # (tab, hostpath) -> state dict
+_tab_url = {}           # tabId -> url quan sát gần nhất (res.url)
+LOOP_SAME_LIMIT = {     # lần lặp Y HỆT (sig giống, state đứng) tối đa
+    "click": 3, "tclick": 3, "tright": 3, "tmove": 4,
+    "type": 3, "ttype": 3, "paste": 3,
+    "key": 5, "tkey": 5, "rect": 4, "query": 4, "scroll": 12,
+}
+LOOP_EDGE_LIMIT = 3     # scroll chạm đáy/đỉnh lần thứ 3 → chắc chắn lặp
+LOOP_SCROLL_STREAK = 20 # scroll nối nhau không ngắt → chặn an toàn
+LOOP_ASK_STEPS = 30     # PATH_ASK — nhắc đổi hướng/hỏi học viên
+LOOP_HALT_STEPS = 60    # PATH_HALT — chặn hẳn trên (tab, path)
+# Action quan sát không thao tác trang — không đếm vòng lặp
+LOOP_SKIP = {"tabs", "status", "reload", "wait", "open", "activate",
+             "close", "screenshot", "tdetach"}
+
+def _loop_sig(action, d):
+    tgt = "|".join(str(d.get(k) or "") for k in
+                   ("ref", "sel", "text", "key", "x", "y"))
+    if action == "scroll":
+        try:
+            up = int(d.get("dy") or 600) < 0
+        except (TypeError, ValueError):
+            up = False
+        tgt = (d.get("sel") or "page") + ":" + ("up" if up else "down")
+    return action + "|" + tgt
+
+def _loop_state_key(tab):
+    """Key (tab, host+path) + fragment — fragment đổi trong SPA (Zalo đổi
+    hội thoại, Sheets đổi sheet) = 'trang mới', reset streak."""
+    u = urllib.parse.urlsplit(_tab_url.get(tab, ""))
+    return (tab, (u.hostname or "") + u.path), u.fragment
+
+def _loop_err(kind, action, tab, hint):
+    emit_event({"t": "loop_detected", "kind": kind, "action": action,
+                "tab": tab})
+    return {"ok": False, "err": "loop_detected", "kind": kind,
+            "hint": hint}
+
+def loop_gate(action, d):
+    """Chặn TRƯỚC ext_call nếu vượt ngưỡng — trả dict lỗi hoặc (st, sig,
+    key) để loop_after() cập nhật state sau call."""
+    if action in LOOP_SKIP:
+        return None
+    tab = str(d.get("tabId") or "front")
+    key, frag = _loop_state_key(tab)
+    if len(_loop) > 200:
+        _loop.clear()               # chống phình — mất đếm cũ chấp nhận
+    st = _loop.setdefault(key, {"steps": 0, "last_sig": None,
+        "same": 0, "stagnant": 0, "scroll_streak": 0, "edge_n": 0,
+        "state": "", "chash": "", "frag": None})
+    if frag != st["frag"]:          # SPA fragment đổi → trang mới
+        st.update(frag=frag, last_sig=None, same=0, stagnant=0,
+                  scroll_streak=0, edge_n=0)
+    sig = _loop_sig(action, d)
+    st["steps"] += 1
+    if st["steps"] > LOOP_HALT_STEPS:
+        return _loop_err("path_halt", action, tab,
+            f"đã {st['steps']} bước trên trang này — dừng, báo học viên "
+            "đang kẹt và hỏi hướng đi trước khi tiếp")
+    if sig == st["last_sig"]:
+        st["same"] += 1
+        if st["state"] == st.get("state_at_sig"):
+            st["stagnant"] += 1     # cùng bước, state đứng — vòng tròn
+    else:
+        st["same"], st["stagnant"] = 1, 0
+    st["state_at_sig"] = st["state"]
+    st["last_sig"] = sig
+    # undos: A→B→A — sig hiện tại trùng sig 2-bước-trước VÀ state quay
+    # đúng về state đó = agent đi vòng cung A↔B (undo rồi lại redo)
+    seq = st.setdefault("seq", [])
+    if len(seq) >= 2 and sig != seq[-1][0] and sig == seq[-2][0] \
+            and st["state"] == seq[-2][1]:
+        st["undo_n"] = st.get("undo_n", 0) + 1
+        if st["undo_n"] >= 2:
+            return _loop_err("undos", action, tab,
+                "đi vòng cung A↔B nhiều lần (làm rồi lại hoàn) — dừng "
+                "và hỏi học viên thay vì lặp tiếp")
+    seq.append((sig, st["state"]))
+    del seq[:-8]
+    lim = LOOP_SAME_LIMIT.get(action, 5)
+    if st["stagnant"] >= lim:
+        return _loop_err("circle", action, tab,
+            f"{action} cùng một chỗ {st['same']} lần mà trang không đổi "
+            "— đổi hướng: snapshot lại, nhìn chỗ khác (query/read), mở "
+            "URL khác, hoặc hỏi học viên")
+    if action == "scroll":
+        st["scroll_streak"] += 1
+        if st["edge_n"] >= LOOP_EDGE_LIMIT:
+            return _loop_err("scroll", action, tab,
+                "cuộn chạm biên liên tiếp mà không ra nội dung mới — "
+                "đổi hướng: cuộn chiều ngược lại, query/read xác nhận "
+                "vị trí, hoặc hỏi học viên")
+        if st["scroll_streak"] > LOOP_SCROLL_STREAK:
+            return _loop_err("scroll_streak", action, tab,
+                "cuộn hơn 20 lần liên tiếp — dừng, dùng read/query để "
+                "kiểm chứng hoặc hỏi học viên")
+    else:
+        st["scroll_streak"] = 0
+    hint = None
+    if st["steps"] > LOOP_ASK_STEPS:
+        hint = (f"đã {st['steps']} bước trên trang này — cân nhắc đổi "
+                "hướng hoặc hỏi học viên")
+    return (st, tab, hint)
+
+def loop_after(ga, action, res):
+    """Cập nhật state sau call: url mới (navigation thật → tab sang
+    key khác), content-hash của action đọc (state đổi = tiến triển,
+    circle reset), cờ biên của scroll."""
+    if not isinstance(ga, tuple):
+        return res
+    st, tab, hint = ga
+    url = str(res.get("url") or "")
+    if url and url != _tab_url.get(tab):
+        prev = _tab_url.get(tab)
+        _tab_url[tab] = url
+        if not prev:
+            # lần đầu biết url thật của tab — dời counter từ key mồi
+            # (tab,"") sang key đúng, GIỮ streak (vẫn cùng trang)
+            nkey, _frag = _loop_state_key(tab)
+            if st is _loop.get((tab, "")):
+                _loop[nkey] = _loop.pop((tab, ""))
+        else:
+            # navigation thật → streak của key cũ không còn nghĩa
+            st.update(last_sig=None, same=0, stagnant=0,
+                      scroll_streak=0, edge_n=0)
+    if res.get("ok") and action in CONTENT_ACTIONS:
+        st["chash"] = hashlib.md5(json.dumps(
+            {k: res.get(k) for k in ("tree", "items", "text", "html",
+                                     "tabs")},
+            ensure_ascii=False, default=str).encode()).hexdigest()[:16]
+    st["state"] = _tab_url.get(tab, "") + "|" + st["chash"]
+    if action == "scroll":
+        if res.get("atBottom") or res.get("atTop"):
+            st["edge_n"] += 1    # chạm biên — không còn gì mới hướng này
+        else:
+            st["edge_n"] = 0
+    if hint and res.get("ok"):
+        res["hint"] = hint       # PATH_ASK — nhắc mềm, không chặn
+    return res
+
 def handle_api(method, path, body):
     if path == "/api/browser/status":
         return {"connected": ext_sock is not None,
@@ -318,6 +465,9 @@ def handle_api(method, path, body):
         if not isinstance(d, dict):
             return {"ok": False, "err": "body phải là json object"}
         action = d.pop("action", "")
+        ga = loop_gate(action, d)   # ph-03: chặn vòng lặp trước ext_call
+        if isinstance(ga, dict):    # loop_detected
+            return ga
         # tinsert mode 'char' gõ từng phím qua CDP ~35ms/ký tự — text dài
         # vượt timeout mặc định 20s: bridge báo lỗi trong khi typing vẫn
         # đang chạy → agent retry → gõ trùng. Timeout theo độ dài, kẹp 120s.
@@ -325,7 +475,7 @@ def handle_api(method, path, body):
         if action == "tinsert" and d.get("mode") == "char":
             timeout = min(120, max(20,
                           int(10 + len(str(d.get("text") or "")) * 0.045)))
-        res = ext_call(action, d, timeout=timeout)
+        res = loop_after(ga, action, ext_call(action, d, timeout=timeout))
         # screenshot lớn → ghi file, trả đường dẫn cho gọn
         if res.get("ok") and res.get("png_b64"):
             d2 = os.path.join(os.path.abspath(CWD), "workspace", ".shots")
