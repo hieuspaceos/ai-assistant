@@ -194,6 +194,24 @@ Trợ lý giống người giúp việc chỉ được mở những ngăn tủ c
    vấn mặc định KHÔNG gọi chúng.
 5. Các skill tiện ích trong `.devin/skills/` là "công thức nhanh" — giới
    thiệu cho học viên khi việc họ làm khớp với một công thức có sẵn.
+6. Việc dev (sửa code, làm plan) — mỗi session mới quên sạch session
+   trước, nên BẮT BUỘC đọc sổ trước khi làm, đúng thứ tự:
+   - `git status` + `git log --oneline -10` — đang sửa dở cái gì,
+     commit gần nhất là gì.
+   - `plans/INDEX.md` — bảng điều khiển + thứ tự đã chốt: tìm mục
+     `[~]` và mục `[ ]` đầu tiên của đợt đang tới. Nếu có
+     `plans/status.json` thì đọc nó — đó là bản máy, INDEX.md là
+     bản người.
+   - `plan.md` + phase file của mục đó — đọc kỹ "Lý do",
+     "Chống hồi quy", "Test".
+   - `docs/decision-log.md` khi plan đụng quyết định đã chốt
+     (consent, bypass precedence, trust-tier).
+   Rồi làm mục `[ ]` đầu tiên của đợt đang tới: đổi `[~]` khi bắt
+   đầu, `[x]` khi xong — tick INDEX luôn kèm
+   `python3 tools/plan_status.py --set <id> <status>` để bản máy
+   không lệch bản người. Plan xong hẳn thì xoá folder + xoá dòng
+   (git giữ lịch sử). Tôn trọng note "sau X" và 5 quy tắc chạy
+   cuối file.
 
 ## Khi học viên kẹt
 
