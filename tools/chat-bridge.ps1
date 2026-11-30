@@ -264,6 +264,14 @@ function Get-PermBind($tc, $title) {
               value_hash = $h.Substring(0, 16) }
 }
 
+# Hash-chain (harness-lessons ph-04, parity _consent_chain .py): seq +
+# prev = sha256(bytes-dòng-trước). prev hash BYTES THẬT trong file nên
+# chuỗi nối tiếp được qua cả hai writer; dòng legacy (thiếu seq) ngắt
+# chuỗi → dòng sau là genesis mới (seq 0, prev null).
+$script:ConsentSeq = -1
+$script:ConsentPrev = $null
+$script:ConsentLoaded = $false
+
 function Write-ConsentAudit($rid, $action, $summary, $who, $at, $result, $bind, $source, $grant) {
     try {
         New-Item -ItemType Directory -Force -Path (Split-Path $ConsentFp) | Out-Null
@@ -284,8 +292,41 @@ function Write-ConsentAudit($rid, $action, $summary, $who, $at, $result, $bind, 
                 created_by = ([string]$grant.created_by)
                 grant_scope = ([string]$grant.grant_scope)
                 expires = [int64]$grant.expires } }
-        [IO.File]::AppendAllText($ConsentFp,
-            ($row | ConvertTo-Json -Compress) + "`n", [Text.Encoding]::UTF8)
+        # Nối chuỗi: đọc file 1 lần lúc boot, sau đó O(1)/ghi — dòng
+        # cuối có seq → tiếp chuỗi, không thì genesis mới.
+        if (-not $script:ConsentLoaded) {
+            $script:ConsentLoaded = $true
+            try {
+                if (Test-Path $ConsentFp) {
+                    $last = [string](Get-Content $ConsentFp -Tail 1 -Encoding UTF8)
+                    if ($last) {
+                        $lr = $last | ConvertFrom-Json
+                        if ($null -ne $lr.seq -and $lr.PSObject.Properties["prev"]) {
+                            $script:ConsentSeq = [int64]$lr.seq
+                            $sha = [Security.Cryptography.SHA256]::Create()
+                            $script:ConsentPrev = ($sha.ComputeHash(
+                                [Text.Encoding]::UTF8.GetBytes($last)) |
+                                ForEach-Object { $_.ToString("x2") }) -join ''
+                        }
+                    }
+                }
+            } catch {}
+        }
+        $row.seq = $script:ConsentSeq + 1
+        $row.prev = $script:ConsentPrev
+        $line = ($row | ConvertTo-Json -Compress)
+        $sha2 = [Security.Cryptography.SHA256]::Create()
+        $h = ($sha2.ComputeHash([Text.Encoding]::UTF8.GetBytes($line)) |
+              ForEach-Object { $_.ToString("x2") }) -join ''
+        [IO.File]::AppendAllText($ConsentFp, $line + "`n", [Text.Encoding]::UTF8)
+        $script:ConsentSeq = $row.seq
+        $script:ConsentPrev = $h
+        # head file {seq,hash} — verify phát hiện file bị cắt đuôi
+        try {
+            [IO.File]::WriteAllText("$ConsentFp.head",
+                ([ordered]@{ seq = $row.seq; hash = $h } | ConvertTo-Json -Compress),
+                [Text.Encoding]::UTF8)
+        } catch {}
     } catch {}   # audit hỏng không được giết consent flow
 }
 

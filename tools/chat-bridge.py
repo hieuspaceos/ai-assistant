@@ -272,9 +272,41 @@ LOG_MAX_BYTES = 1024 * 1024   # mỗi .logs/*.log giữ tối đa 1MB
 # nút, gõ "đồng ý", hết hạn, hộp thoại native — ghi một dòng TRƯỚC khi
 # quyết định forward. Append-only: đủ để trả lời "ai đã duyệt cái này".
 CONSENT_FP = os.path.join(os.path.abspath(CWD), ".logs", "consents.jsonl")
+CONSENT_HEAD_FP = CONSENT_FP + ".head"    # {seq, hash} dòng cuối —
+                                        # verify phát hiện cắt đuôi file
 STANDING_FP = os.path.join(os.path.abspath(CWD),
                            "workspace", "standing.json")
 _consent_lock = threading.Lock()
+# Hash-chain (harness-lessons ph-04): mỗi dòng consents.jsonl thêm
+# seq + prev = sha256(bytes-dòng-trước). prev hash BYTES THẬT trong
+# file nên py↔ps1 tương thích trên cùng file kể cả khi JSON serialize
+# khác byte (ConvertTo-Json escape non-ASCII). Dòng legacy (thiếu
+# seq) ngắt chuỗi → dòng sau lại là genesis (seq 0, prev null).
+# Tamper-evident ≠ tamper-proof: phát hiện sửa, không chặn sửa.
+_consent_chain = {"seq": -1, "prev": None, "loaded": False}
+
+def _chain_bootstrap():
+    # đọc file 1 lần để nối chuỗi — O(1)/ghi sau đó (không đọc tail)
+    if _consent_chain["loaded"]:
+        return
+    _consent_chain["loaded"] = True
+    try:
+        with open(CONSENT_FP, "rb") as f:
+            lines = [l for l in f.read().split(b"\n") if l.strip()]
+    except OSError:
+        return
+    if not lines:
+        return
+    last = lines[-1]
+    if last.startswith(b"\xef\xbb\xbf"):      # BOM nếu ps1 tạo file
+        last = last[3:]
+    try:
+        row = json.loads(last)
+    except ValueError:
+        return
+    if isinstance(row.get("seq"), int) and "prev" in row:
+        _consent_chain["seq"] = row["seq"]
+        _consent_chain["prev"] = hashlib.sha256(last).hexdigest()
 
 def _audit_consent(rid, action, summary, who, at, result, bind=None,
                    source="user", grant=None, advisor=None):
@@ -296,8 +328,20 @@ def _audit_consent(rid, action, summary, who, at, result, bind=None,
     try:
         with _consent_lock:
             os.makedirs(os.path.dirname(CONSENT_FP), exist_ok=True)
+            _chain_bootstrap()
+            row["seq"] = _consent_chain["seq"] + 1
+            row["prev"] = _consent_chain["prev"]
+            line = json.dumps(row, ensure_ascii=False)
+            h = hashlib.sha256(line.encode("utf-8")).hexdigest()
             with open(CONSENT_FP, "a", encoding="utf-8") as f:
-                f.write(json.dumps(row, ensure_ascii=False) + "\n")
+                f.write(line + "\n")
+            _consent_chain["seq"] = row["seq"]
+            _consent_chain["prev"] = h
+            try:
+                with open(CONSENT_HEAD_FP, "w", encoding="utf-8") as hf:
+                    json.dump({"seq": row["seq"], "hash": h}, hf)
+            except OSError:
+                pass        # head hỏng → chỉ mất bằng chứng truncation
     except OSError:
         pass          # audit hỏng không được giết consent flow
 

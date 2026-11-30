@@ -37,7 +37,9 @@ Bản đồ file theo vai trò. Inventory thật: `git ls-files`.
 | `ed25519.py` + `vendor-pubkey` | Pure-Python ed25519 vendored (update.py verify sig release — không phụ thuộc pip) + pubkey của vendor; `TROLY_VENDOR_PUBKEY` override cho test |
 | `apply-pack.py` | Áp config-pack cty vào `.devin/` — lint exec_allowlist, permissions/exec_allowlist chỉ máy mới, rules.local.md; **`trust.tier` = caller-scoped authority** (`org-prepend`/`org-append`/`agent`/`user`, thiếu → `org-append`): tier `agent`/`user` chỉ được mang skills — pack còn viết rules/allowlist/brain… → reject cả pack; `managed_only` (chỉ org) cách ly skill origin `user` sang `.devin/skills-off/` (reversible); `rules_prepend_md` compose trước `rules_local_md`; provenance ghi `.devin/skill-origins.json` (`pack:<org>`/`bank`/`agent`) — resolve fallback `user`; fail-closed: lint trước, skill ghi qua staging dir |
 | `content_guard.py` | Lớp ranh giới: wrap UNTRUSTED (sanitize marker + NFKC fold + id hash + **strip LLM special tokens** `<|im_start|>`/`[INST]`/`<<SYS>>`…), detect_injection advisory, scrub_env allowlist spawn, exec_allowed glob |
-| `doctor.py` | Checklist sức khỏe read-only → `GET /api/doctor` — brain.json/deps/quyền/tokens, nhãn vi/en theo `config.language`, JSON hoặc text |
+| `doctor.py` | Checklist sức khỏe read-only → `GET /api/doctor` — brain.json/deps/quyền/tokens + `consent_chain` (verify hash-chain khi `.logs/consents.jsonl` có sẵn), nhãn vi/en theo `config.language`, JSON hoặc text |
+| `audit_verify.py` | Verify consents.jsonl hash-chain OFFLINE (`seq`+`prev=sha256(bytes-dòng-trước)`): báo break từng dòng, truncation qua `.head`, legacy entries; `--export` xuất report JSON (pin `head_hash` ở collector sau này) |
+| `plan_status.py` | `plans/status.json` = bản máy của INDEX.md (Anthropic: model ít tự ý sửa JSON hơn Markdown): `--set <id> <status>` / `--check` so INDEX (dòng không-x thắng `[x]`, phase-lẻ gom plan cha) / list |
 | `backup.py` | Snapshot `.devin/`+`workspace/` trước update/pack-apply — giữ 5 bản |
 
 ## tests/ — test suite (stdlib, KHÔNG ship vào bản cài)
@@ -63,6 +65,8 @@ Bản đồ file theo vai trò. Inventory thật: `git ls-files`.
 | `test-trust-tier.py` | ph-04: tier reject vượt quyền, managed_only quarantine+restore, origin resolve, rules_prepend |
 | `test-habit.py` | ph-05: `/api/habit/save` sanitize (không text), `/api/habit/fail`×3 → retired walkthrough+manifest |
 | `test-fs-op.py` | `/api/fs-op`: vùng ghi `perm_allows_write`, delete→.trash, tool whitelist + denylist argv |
+| `test-consent-chain.py` | harness-lessons ph-04: hash-chain `seq`+`prev` trong consents.jsonl, `audit_verify` tamper/truncate/legacy, head file, ps1 static parity |
+| `test-plan-status.py` | harness-lessons ph-02: `plans/status.json` parse + enum + folder tồn tại, `--check` bắt lệch INDEX trên bản copy |
 | `test-permissions-schema.py` | permissions.json: deny entries, special-path tokens, forward-compat unknown |
 | `test-skill-lint.py` | `tools/skill_lint.py` — lint SKILL.md (strict mới / advisory shipped) |
 | `test-moweb-loop.py` | ext-bridge loop-gate: action lặp → `loop_detected`, bind mismatch → lỗi |

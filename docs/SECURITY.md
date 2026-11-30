@@ -183,6 +183,16 @@ CARD                              button / typed-yes / hết TTL
   `button`/`typed-yes`/`standing`/`auto`/`expired`/`macro`. `grant`
   giữ `{created_by, grant_scope, expires}` của task. Audit hỏng không
   được giết consent flow (try/catch trọn).
+  **Hash-chain** (harness-lessons ph-04): mỗi dòng thêm `seq` +
+  `prev = sha256(bytes-dòng-trước)` — tamper-evident: sửa/cắt file
+  làm đứt chuỗi. `prev` hash bytes THẬT trong file nên chuỗi nối tiếp
+  được qua cả hai writer (py `json.dumps` ↔ ps1 `ConvertTo-Json`);
+  dòng legacy thiếu `seq` ngắt chuỗi → dòng sau genesis mới. Mỗi ghi
+  cập nhật `.logs/consents.jsonl.head` `{seq,hash}` = commit của cả
+  sổ → cắt đuôi file bị phát hiện. Verify OFFLINE
+  `tools/audit_verify.py` (`--export` xuất report JSON cho fleet sau
+  này) + check `consent_chain` trong `doctor` — cố ý KHÔNG fail-closed
+  trong hot path (một dòng lỗi chặn ghi = brick app).
 - **Restart**: `workspace/.turn-state.json` `running`/`done` mỗi lượt —
   bridge chết giữa lượt → boot sau báo `err`; quyết định `allow:*`
   cuối cùng nằm trong lượt chết → card `interrupted` kèm tóm tắt việc

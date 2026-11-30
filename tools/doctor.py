@@ -42,6 +42,8 @@ STR = {
         "brain_ok": "Não '{cmd}' đã cài sẵn trên máy",
         "brain_fix": "chưa có chương trình '{cmd}' — mở Cài đặt → Bộ não để đổi, hoặc cài theo hướng dẫn",
         "brain_json_fix": "brain.json lỗi {detail} — xoá nội dung lỗi hoặc đổi não trong Cài đặt",
+        "chain_ok": "Nhật ký duyệt (consents.jsonl) nguyên vẹn",
+        "chain_fix": "nhật ký duyệt có dấu hiệu bị sửa {detail} — kiểm tra ai đã đụng file .logs/consents.jsonl",
     },
     "en": {
         "portal_ok": "Course portal is up (localhost:8080)",
@@ -62,6 +64,8 @@ STR = {
         "brain_ok": "Brain '{cmd}' is installed on this machine",
         "brain_fix": "'{cmd}' program missing — open Settings → Assistant brain to switch, or install per guide",
         "brain_json_fix": "brain.json broken {detail} — remove the bad content or switch brain in Settings",
+        "chain_ok": "Consent ledger (consents.jsonl) is intact",
+        "chain_fix": "consent ledger shows tampering {detail} — check who touched .logs/consents.jsonl",
     },
 }
 
@@ -210,6 +214,26 @@ def run_checks(root=DEFAULT_ROOT, lang="vi"):
         found = shutil.which(cmd)
         add("brain", bool(found), t["brain_ok"].format(cmd=cmd),
             "" if found else t["brain_fix"].format(cmd=cmd))
+
+    # Nhật ký duyệt hash-chain (harness-lessons ph-04): verify offline,
+    # chỉ check khi file có sẵn — máy mới chưa duyệt gì thì bỏ qua.
+    cfp = os.path.join(root, ".logs", "consents.jsonl")
+    if os.path.isfile(cfp):
+        try:
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+            import audit_verify as _av
+            r = _av.verify(cfp)
+            if r["breaks"]:
+                add("consent_chain", False, t["chain_ok"],
+                    t["chain_fix"].format(detail="(" + r["breaks"][0] + ")"))
+            elif r["truncated"]:
+                add("consent_chain", False, t["chain_ok"],
+                    t["chain_fix"].format(detail="(đuôi file bị cắt)"))
+            else:
+                add("consent_chain", True, t["chain_ok"])
+        except Exception as e:
+            add("consent_chain", False, t["chain_ok"],
+                t["chain_fix"].format(detail=f"(verify lỗi: {e})"))
 
     return checks
 
