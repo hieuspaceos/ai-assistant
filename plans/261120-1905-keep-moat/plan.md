@@ -44,9 +44,9 @@ Ba mảnh:
 
 ## Phases
 
-| # | Phase | Nội dung | Link |
-|---|-------|----------|------|
-| 1 | Chat history | JSONL persist + replay + rotate + skip perm events | [phase-01](./phase-01-chat-history.md) |
+| # | Phase | Nội dung | Trạng thái |
+|---|-------|----------|------------|
+| 1 | Chat history | JSONL persist + replay + rotate + skip perm events | ✅ DONE — đã ship trong `chat-bridge.py` (`chat-history.jsonl` + `replay_history()` + `cleared` marker; audit 27-11 xác nhận). [phase-01](./phase-01-chat-history.md) |
 | 2 | Skill bank pull | pack `community/` bundle vào troly + merge trong `/api/setup` + skill `gom-skill` ghi vào đúng chỗ | [phase-02](./phase-02-skill-bank-pull.md) |
 | 3 | Publish skills.sh | verify spec + repo public + submit registry | [phase-03](./phase-03-skills-sh.md) |
 
@@ -75,5 +75,5 @@ Ba mảnh:
 
 ## Thứ tự thực thi
 
-Phase 1 độc lập, làm ngay được. Phase 2 và 3 cùng chủ đề "kho skill" —
+Phase 1 đã ship. Phase 2 và 3 cùng chủ đề "kho skill" —
 làm liền nhau; phase 3 cần quyết định mở repo public (việc người dùng).

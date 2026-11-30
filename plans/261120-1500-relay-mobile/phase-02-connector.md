@@ -99,6 +99,13 @@ jobs.append(("connector", 7685))   # LUÔN append — xem dưới
   connector tự thấy file đổi và nối/ngắt WS.
 - Log prefix `[connector]` → `.logs/connector.log` (theo pattern
   `spawn` hiện có: `os.path.join(LOGDIR, n + ".log")`).
+- **ps1-runtime (audit 27-11 v4):** connector là Python job của
+  `launcher.py` — máy source-mode Windows (chỉ `.ps1`, không
+  Python) không có launcher → connector không chạy được. Remote
+  feature trên ps1-runtime: hoặc port connector sang
+  `connector.ps1` (nhỏ — WS client + HTTP listener), hoặc ghi
+  feature-gate "remote chỉ bản exe/app". Quyết khi implement,
+  ghi decision.
 
 ### 4. Pairing UX từ phía desktop
 

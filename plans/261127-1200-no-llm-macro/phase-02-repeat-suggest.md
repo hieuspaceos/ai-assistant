@@ -12,21 +12,13 @@ thành công cụ bấm-là-chạy không?"*
 
 ### Đếm lặp — đơn giản, không ML
 
-**Tiền đề BẮT BUỘC (audit 27-11 phát hiện):** `chat-history.jsonl`
-hiện KHÔNG ghi prompt của user — bridge chỉ broadcast event phía não
-(text/tool/done/err/warn/ready/perm_done). `_h_prompt` forward thẳng
-cho não, không broadcast `{"t":"user_msg"}`. Hệ quả phụ: **reload
-chat mất hết tin nhắn của học viên** — chỉ replay phía trợ lý (gap
-UX cần vá luôn, xin vào phase này vì cùng một dòng code):
+**Tiền đề ĐÃ XONG (audit 27-11 đợt 2 sửa):** `chat-bridge.py:2210`
+đã `broadcast({"t":"user_msg","text":…})` trong `_h_prompt` — prompt
+user nằm sẵn trong `chat-history.jsonl`, và `web/chat.html:698` đã
+render `user_msg` thành bubble khi replay. Không còn prerequisite —
+phase này chỉ làm phần đếm + surface gợi ý.
 
-- Trong `_h_prompt`, trước/sau `acp.call`: `broadcast({"t":"user_msg",
-  "text": <prompt>})` — `hist_write` ghi tự động (chỉ skip `perm`).
-- `chat.html`: render `user_msg` thành bubble user khi replay — sửa
-  luôn lỗi history một chiều.
-- Nếu không muốn lộ prompt trong history → vẫn phải ghi
-  `{"t":"user_msg","key":<hash/normalized>}` tối thiểu để đếm lặp.
-
-Thuật toán (sau khi prompt đã được ghi):
+Thuật toán (đọc history đã có sẵn):
 
 - Chuẩn hoá prompt: lowercase, trim, collapse khoảng trắng, **bỏ phần
   biến động** (đường dẫn, tên file, số) → `prompt_key`.
@@ -58,14 +50,11 @@ Thuật toán (sau khi prompt đã được ghi):
 
 ### `tools/chat-bridge.py`
 
-- Thêm broadcast `user_msg` trong `_h_prompt` (tiền đề ở trên) →
-  đếm lazy khi `GET /api/repeat-suggest`: parse jsonl tail →
-  normalize → count → lọc dismissed + lọc đã-có-skill → top 3
-  (không thêm IO vào đường prompt nóng, file 30 ngày đọc vài
-  trăm KB là nhanh).
-- `GET /api/repeat-suggest`: parse jsonl tail → normalize → count →
-  lọc dismissed + lọc đã-có-skill → top 3.
-- `test-gates.py`: GET mới, token.
+- `GET /api/repeat-suggest`: parse `chat-history.jsonl` tail →
+  normalize `user_msg` → count → lọc dismissed + lọc đã-có-skill →
+  top 3 (đếm lazy khi GET — không thêm IO vào đường prompt nóng,
+  file 30 ngày đọc vài trăm KB là nhanh).
+- `tests/test-gates.py`: GET mới, token.
 
 ### `web/app.js`
 
@@ -83,10 +72,17 @@ Thuật toán (sau khi prompt đã được ghi):
   `workflow_id` chứ không đếm text dài ấy.
 - Không đếm prompt của chính `tao-cong-cu`/skillify-flow → tránh gợi
   ý "lưu công cụ lưu công cụ".
+- **ps1 parity (audit 27-11 v4):** `GET /api/repeat-suggest` là
+  endpoint mới → port `chat-bridge.ps1` hoặc `PY_ONLY_OK` —
+  ghi decision khi implement (endpoint nhẹ, port được).
+- **Không cần replay-filter:** chip render portal-side từ GET,
+  không emit event — không zombie (verify lại khi implement:
+  nếu thiết kế đổi sang broadcast event thì phải thêm filter
+  trong `replay_history()`).
 
 ## Test
 
-- `test-bridges.py`: ghi 3 prompt giống nhau (khác tên file) → GET
+- `tests/test-bridges.py`: ghi 3 prompt giống nhau (khác tên file) → GET
   trả candidate; dismiss → không còn; manifest đã có skill → lọc.
 - UI: chip hiện, bấm Lưu → prompt tao-cong-cu đi vào chat; Để sau →
   chip biến mất và không quay lại sau reload.

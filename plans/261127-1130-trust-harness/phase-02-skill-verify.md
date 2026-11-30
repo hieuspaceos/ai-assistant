@@ -71,6 +71,8 @@ verify:
   verify cho 6 skill.
 - `.devin/` bị serve chặn (dotfile) → phải đi qua bridge; không mở
   exception trong serve.
+- **ps1 parity (audit 27-11 v4):** `/api/skill-verify` là endpoint
+  mới → port `chat-bridge.ps1` hoặc `PY_ONLY_OK`.
 
 ## Test
 

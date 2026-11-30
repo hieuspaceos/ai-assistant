@@ -14,7 +14,7 @@ lock vào bộ trợ lý này.
 | repo public mới `troly-skills` (GitHub) | create | bản public của `skill-packs/vi` + `skill-packs/en` (+ `community` khi phase 2 xong), README giới thiệu |
 | `.devin/skill-packs/*/SKILL.md` | modify | verify/sửa frontmatter khớp spec Agent Skills: `name` + `description` bắt buộc; field mở rộng giữ nguyên |
 | `docs/skills-system.md` | modify | ghi đường publish + luật "field mở rộng Devin không làm vỡ spec" |
-| `tools/test-packs.py` | modify | kiểm mọi SKILL.md có đủ `name` + `description` hợp lệ theo spec (name = `^[a-z0-9-]+$` khớp folder) |
+| `tests/test-packs.py` | modify | kiểm mọi SKILL.md có đủ `name` + `description` hợp lệ theo spec (name = `^[a-z0-9-]+$` khớp folder) |
 
 ## Chi tiết
 

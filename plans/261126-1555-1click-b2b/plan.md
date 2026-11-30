@@ -28,12 +28,19 @@ quản trị đúng như troly.hieuspace.com quảng cáo.
 - [ ] **E2.** Xác minh ID thật Google cấp sau submit — nếu khác `key`
       trong manifest hiện tại → báo để cập nhật `EXT_ID` trong
       `web/app.js` + `web/onboarding.html` + `deploy/force-install.md`.
-- [ ] **E3.** macOS: lấy App Store Connect API key (hoặc Apple ID +
-      app-specific password) + cert "Developer ID Application" (.p12
-      export từ Keychain) → đưa vào GitHub Secrets cho CI ký.
+- [x] **E3.** macOS: Developer ID Application + notarize đã có trong
+      CI — `build.yml` step "sign + notarize (macOS)"
+      (`SIGN_IDENTITY: Developer ID Application: Hieu Phan Trong`),
+      `scripts/sign-macos.sh`; commits `9c60590`, `a39fc7b`,
+      `617da0a` (Gatekeeper workaround đã bỏ — audit 27-11 xác nhận).
 - [ ] **E4.** Windows: chọn + mua signing — Azure Trusted Signing
       (~$10/tháng, CI-friendly) hoặc SSL.com eSigner (OV). Cần xác minh
       danh tính/org của bạn với provider.
+      **↔ `win-portable-python` (261130):** plan đó ship `pythonw.exe`
+      đã-ký-PSF thay exe PyInstaller — nếu phase-04 ghi SmartScreen
+      ≤30% máy dính thì E4 có thể defer vô hạn (exe lane chỉ sống song
+      song 1-2 release). Cert vẫn cần nếu giữ `TroLyAI.exe` lâu dài
+      hoặc `.bat` dai dẳng dính màn xanh → chốt sau phase-04 của plan kia.
 - [ ] **E5.** Quyết định hướng "não của công ty" (xem Phase 05 — đây là
       quyết định sản phẩm, không phải code).
 
@@ -60,11 +67,10 @@ Phụ thuộc: E1, E2. Việc trong repo:
 Phụ thuộc: E3 (mac), E4 (win). File: `.github/workflows/build.yml`,
 `tools/build.sh`.
 
-- [ ] macOS job: import `.p12` vào keychain tạm → `codesign --sign
-      "Developer ID Application: …" --options runtime --timestamp` lên
-      `dist/troly` → zip → `xcrun notarytool submit --wait` → release
-      asset đã notarize. Secrets: `MACOS_P12`, `MACOS_P12_PASSWORD`,
-      `NOTARY_KEY`/`NOTARY_ISSUER`/`NOTARY_KEY_ID` (hoặc apple-id trio).
+- [x] macOS job: ĐÃ XONG — `build.yml` import `.p12` vào keychain tạm
+      → `codesign` Developer ID + `--options runtime --timestamp` lên
+      `dist/troly` → `xcrun notarytool submit --wait` (commits
+      `9c60590`/`a39fc7b`/`617da0a`).
 - [ ] Windows job: sau PyInstaller → ký `TroLyAI.exe`:
       Azure Trusted Signing → `azure/trusted-signing-action`; hoặc
       eSigner → `signtool` + CKA plugin. Secrets theo provider E4 chọn.
@@ -100,7 +106,7 @@ Phụ thuộc: E3 (mac), E4 (win). File: `.github/workflows/build.yml`,
       duyệt OAuth — onboarding hướng dẫn "bấm nút → trình duyệt mở
       trang đăng nhập, đăng nhập xong quay lại đây" + poll `/api/health`
       brain cho tới khi sống.
-- [x] Test: `tools/test-bridges.py` thêm case endpoint chỉ nhận preset
+- [x] Test: `tests/test-bridges.py` thêm case endpoint chỉ nhận preset
       id + reject lệnh lạ. Parity .py/.ps1 như mọi endpoint khác.
 
 ### Phase 04 — Silent install cho IT (fleet deploy không ngồi máy)

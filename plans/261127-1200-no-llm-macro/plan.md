@@ -1,7 +1,7 @@
 ---
 title: "No-LLM macro — việc lặp lại chạy thẳng qua bridge không tốn não: workflow steps trực tiếp + tự phát hiện thao tác lặp gợi ý lưu công cụ"
 description: "Workflows hiện chỉ là prompt template gửi qua /api/prompt — vẫn đi qua LLM dù chuỗi bước cố định. Và phát hiện 'việc này lặp rồi' đang để mắt người đo. Plan thêm: (1) macro engine chạy chuỗi bước trực tiếp qua bridge endpoints, chỉ gọi não khi bước cần nội dung; (2) đếm prompt/tool lặp ≥3 lần → chip gợi ý 'lưu thành công cụ' mở sẵn luồng tao-cong-cu."
-status: draft
+status: pending
 priority: P2
 effort: M
 branch: main
@@ -69,3 +69,8 @@ Chi tiết: `phase-01-macro-steps.md`, `phase-02-repeat-suggest.md`.
   cần kết hợp silent-worker trước.
 - Skillify phức tạp có điều kiện/vòng lặp — `tao-cong-cu` lo phần soạn
   skill, plan này chỉ lo phát hiện + đường chạy.
+- **Guided-replay trên web** (model vẫn chọn từng bước, habit chỉ là
+  preferred-choice, gate y nguyên) → `261127-1900-consent-learns`
+  phase-05. Hai cơ chế bổ sung: macro = chuỗi cứng cho việc nội bộ
+  deterministic, guided-replay = model-assist cho việc trên site đổi
+  layout.

@@ -12,7 +12,7 @@ portal mở lại thấy đủ ngữ cảnh cuộc trò chuyện trước.
 | `tools/chat-bridge.py` | modify | `broadcast()` append JSONL; startup replay; rotate; skip `perm` |
 | `tools/chat-bridge.ps1` | — | KHÔNG port (đã frozen theo ship-learner phase 5 — nếu chưa freeze thì port nguyên tắc này) |
 | `docs/SECURITY.md` | modify | ghi chú history file + quyền + cách xoá |
-| `tools/test-bridges.py` | modify | test persist: ghi event → respawn → poll thấy replay |
+| `tests/test-bridges.py` | modify | test persist: ghi event → respawn → poll thấy replay |
 
 ## Chi tiết
 

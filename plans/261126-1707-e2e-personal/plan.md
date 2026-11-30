@@ -1,5 +1,13 @@
 # Plan — E2E trên Brave thật, đóng vai dân văn phòng không biết code
 
+> **Trạng thái (audit 27-11): Run 2 đã chạy xong** — `report.md`: A ✅,
+> B ✅, C ✅, E 5 skill end-to-end ✅, F ✅, G ✅, H ✅, I core ✅,
+> W ✅, J suite ✅. **D partial**: ext nối + probe Zalo lật; còn
+> F-020 (P3: outlook/canva báo "chưa nối" khi ext đã nối) + các app
+> cần login thật = blocker owner (E1–E5 dưới). Checkbox `[ ]` bên
+> dưới = case chưa retest hoặc chờ môi trường owner, KHÔNG phải "chưa
+> bắt đầu". Còn nợ: run lại sau các vá audit-6 + D khi có login.
+
 Ngày: 2026-11-26. **Sửa đợt 5 (11-27):** đổi theo kiến trúc mới —
 sản phẩm = bộ CÔNG CỤ (không còn khoá học/bài học); phỏng vấn sinh
 skill + walkthrough.json + guide.md (không slide/video/exercise);
@@ -42,7 +50,7 @@ Khi chấm UX, so với thứ Lan đã quen:
   evaluate) — đã chứng minh ổn định hơn `orca computer` cho web UI.
   Chỉ dialog native (osascript) còn cần System Events. Sau khi
   extension nối có thể dùng ext-bridge xen kẽ.
-- Phần API/security đã cover bởi suite tự động (`tools/test-bridges.py`
+- Phần API/security đã cover bởi suite tự động (`tests/test-bridges.py`
   65+ case — auth token, respond one-shot, secrets gate, zip-slip,
   sandbox…; `test-gates.py`, `test-packs.py` — đã PASS) thì **không
   test tay lại**; suite chạy lại 1 lần cuối đợt để chống regression
@@ -73,7 +81,7 @@ Khi chấm UX, so với thứ Lan đã quen:
   lớn thì ghi findings kèm phương án.
 - **P2 — đẹp hơn/nhất quán**: chỉ ghi findings.
 - Sau MỌI fix code: retest case đó + chạy test suite liên quan
-  (`tools/test-*.py`) trước khi sang mục tiếp.
+  (`tests/test-*.py`) trước khi sang mục tiếp.
 - Ghi tất cả vào `findings.md` cùng thư mục plan:
   `ID | phase | mức | màn hình | hiện tượng | vì sao Lan kẹt | fix | status`.
 
@@ -319,7 +327,7 @@ bản đọc. Đây là tính năng mới nhất — test kỹ nhất.
 - [ ] **F8. Manifest lệch flag**: `has_walkthrough:true` nhưng file
       mất → nút Dùng ngay ẩn êm? walkthrough.json JSON hỏng →
       portal trắng hay báo êm? (validate bằng
-      `tools/test-walkthrough.py`)
+      `tests/test-walkthrough.py`)
 
 ## Phase G — Workflows trên portal
 
@@ -404,7 +412,7 @@ phase trên, tổng hợp riêng.
 
 ## Phase J — Chốt
 
-- [ ] **J1.** Chạy lại toàn bộ `tools/test-*.py` (gồm
+- [ ] **J1.** Chạy lại toàn bộ `tests/test-*.py` (gồm
       `test-walkthrough.py` validate mọi walkthrough.json trong
       install) sau mọi fix → xanh.
 - [ ] **J2.** `git status`: chỉ diff có chủ đích (permissions.json

@@ -82,6 +82,14 @@ bấm Hoàn tác → POST /api/undo/<turn_id>
 - Hardlink không có trên mọi FS Windows (FAT32/exFAT): fallback copy.
 - Path đệ quy: `.trash` nằm trong `workspace/` — PHẢI loại khỏi
   snapshot (không thì checkpoint chứa checkpoint → phình mũ).
+- **Disk cap (audit 27-11 v4):** snapshot mỗi turn = phình đĩa
+  không trần — phải có chính sách xoay: giữ tối đa N checkpoint
+  gần nhất (đề xuất 20) + tổng dung lượng cap (đề xuất 2GB),
+  prune FIFO; ghi vào `index.json`. Không có cap = tự tạo lỗi
+  đầy đĩa trên máy học viên.
+- **ps1 parity (audit v4):** `/api/undo` + checkpoint logic port
+  `chat-bridge.ps1` hoặc `PY_ONLY_OK` — ghi decision khi
+  implement (snapshot là fs-op thuần, port được).
 - Symlink trong vùng chụp: copy theo manifest, KHÔNG deref ra ngoài
   (path_guard parity).
 

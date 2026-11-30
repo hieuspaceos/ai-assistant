@@ -14,7 +14,7 @@ mới. Học viên B được hưởng công thức học viên A nảy ra.
 | `tools/launcher.py` | modify | `CODE_DIRS` đã gồm `.devin/skill-packs` → `community/` tự đi theo; verify `_copy_tree` không bỏ sót |
 | `tools/chat-bridge.py` | modify | `/api/setup` sau khi copy pack ngôn ngữ → merge thêm `community/` theo cùng luật "không đè skill tự tạo" |
 | `.devin/skill-packs/recipes/community.json` | create | recipes cho skill cộng đồng (append vào manifest, không đè pack ngôn ngữ) |
-| `tools/test-packs.py` | modify | tính cả pack `community/` trong kiểm đồng bộ |
+| `tests/test-packs.py` | modify | tính cả pack `community/` trong kiểm đồng bộ |
 | `docs/skills-system.md` | modify | cập nhật sơ đồ vòng đời: 3 pack + luật merge community |
 | `docs/api-reference.md` | modify | ghi endpoint `POST /api/skills-sync` |
 | `.devin/skills/gom-skill/SKILL.md` | modify | hướng dẫn gói skill gửi kho chung → quy trình curate (PR vào `skill-packs/community/`) |

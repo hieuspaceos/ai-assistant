@@ -1,7 +1,7 @@
 ---
 title: "Trust harness — trợ lý làm xong phải chứng minh được và lùi được: checkpoint hoàn tác 1 chạm, verify contract cho skill, gửi Zalo kiểm 2 bước, quyền theo tác vụ"
 description: "Hiện workflows đã có verify {dir,glob,min_count} nhưng skill không có; không có cơ chế undo file bị não sửa; doc-zalo hỏi trước khi gửi nhưng chưa kiểm đúng người nhận; quyền chỉ có allow_once hoặc allowlist vĩnh viễn. Plan biến 4 chỗ hở đó thành tầng 'tin cậy': mọi thay đổi có checkpoint, mọi tác vụ có kiểm chứng, mọi quyền có thời hạn."
-status: draft
+status: pending
 priority: P1
 effort: L
 branch: main
@@ -52,7 +52,7 @@ tick + verify đỏ tự nhờ não sửa), nhưng ba chỗ còn hở:
 Chi tiết: `phase-01-checkpoint-undo.md`, `phase-02-skill-verify.md`,
 `phase-03-zalo-send-verify.md`, `phase-04-task-grant.md`.
 
-## Quyết định thiết kế (đề xuất — chờ chủ chốt)
+## Quyết định thiết kế — ✅ ĐÃ CHỐT 27-11 (owner duyệt toàn bộ đề xuất)
 
 1. **Checkpoint theo biên turn, không theo từng file-write.** Bridge
    không thấy write của não trước khi nó xảy ra (write nằm trong
@@ -80,3 +80,9 @@ Chi tiết: `phase-01-checkpoint-undo.md`, `phase-02-skill-verify.md`,
 - Undo cho thao tác web/Zalo (không undo được message đã gửi — chỉ
   kiểm trước khi gửi, đó là phase 03).
 - Versioning đầy đủ kiểu git — checkpoint chỉ phục vụ "lùi 1 turn".
+- Approval TTL, audit-trước-commit, never-retry lan sang các skill
+  commit khác → plan `261127-1830-consent-harden` phase-06 (plan đó
+  dùng `consents.jsonl` làm nền; phase-04 task-grant ở đây là quyền
+  theo *thời lượng*, còn consent-harden 06 là consent theo *nội dung
+  đã duyệt* — hai trục khác nhau, không trùng).
+- Approval binding / standing approvals → `261127-1900-consent-learns`.

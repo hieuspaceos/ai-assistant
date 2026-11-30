@@ -45,7 +45,7 @@ Khi não xin quyền lần sau với tool_call tương đương:
   còn 12 phút" + nút **Thu hồi** (xoá hết grant ngay). Học viên phải
   NHÌN THẤY mình đang cho phép gì — đây là điểm khác then chốt với
   allowlist vô hình.
-- Turn mới (`/api/new-task` từ plan ux-polish) → clear `task_grants`
+- Turn mới (`/api/new-task`, đã ship) → clear `task_grants`
   — "tác vụ" kết thúc khi hội thoại kết thúc.
 
 ## Thay đổi
@@ -86,6 +86,16 @@ Khi não xin quyền lần sau với tool_call tương đương:
 - Không auto-allow tool `delete`/exec pattern trong `cmd_deny` — grant
   match TRƯỚC nhưng deny-list vẫn chạy trước match (thứ tự trong
   `_allow_match` giữ nguyên).
+- **Precedence với các bypass khác (audit 27-11 v4 — chuẩn chung
+  ghi ở consent-learns phase-02):** org-deny → standing
+  (`task.source==user` + bind khớp) → `task_grants` (phase này) →
+  `exec-allowlist` → card. Phase này chạy dưới standing nếu cả hai
+  land — grant 15' là "bậc thấp hơn" standing theo thiết kế.
+- **Card-UI collision:** nút "Cho phép trong tác vụ" thêm vào
+  `.perm` render `chat.html` — cùng điểm bị consent-harden 06 +
+  consent-learns 01/02 tranh; chạy tuần tự, rebase trên card đã có.
+- **ps1 parity:** `task_grants` memory-dict + nút thứ hai port
+  `chat-bridge.ps1` hoặc `PY_ONLY_OK`.
 
 ## Test
 

@@ -24,6 +24,11 @@
 - Portal `app.js`/`chat.html` thêm **handler cho event type `notify`**
   (hiện chưa có) → toast góc màn hình + badge số trên tab "💬" + (tuỳ
   chọn) âm `ding` nhẹ.
+- **replay-filter (audit 27-11 v4):** `notify` đi qua `emit_event` →
+  ghi vào `chat-history.jsonl` → replay sẽ phát lại thông báo cũ
+  sau restart (zombie). `replay_history()` hiện chỉ skip `t=="perm"`
+  — phải thêm `notify` (và mọi event transient của phase này) vào
+  filter, hoặc đánh dấu notify là không-persist ngay từ đầu.
 - Render bằng `textContent` — body notify là dữ liệu ngoài, không
   innerHTML (XSS portal = đọc được `bridge_token`).
 
@@ -63,7 +68,7 @@ Convention ghi vào skill + AGENTS.md:
 - `test-parity.py`: thêm `/api/notify` vào danh sách phải có cả hai bên.
 - `docs/api-reference.md`: mục notify + phần `scope:"agent"` của
   ext-bridge.
-- `docs/system-architecture.md`: thêm uia-bridge :7685 + notify vào sơ
+- `docs/system-architecture.md`: thêm uia-bridge :7686 + notify vào sơ
   đồ thành phần.
 - `test-gates.py`: notify KHÔNG qua consent gate (chỉ hiện thông báo,
   không side-effect) — nhưng phải check không bị deny list chặn.

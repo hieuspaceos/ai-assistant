@@ -36,11 +36,6 @@ Vá consent + guard trước khi mọi tính năng khác đặt lên nó.
 
 ## Đợt 3 — Song song / độc lập (làm khi rảnh, thứ tự tuỳ ý)
 
-- [ ] **`261130-1159-harness-lessons`** — steal research harness
-  11-2026: ritual đọc-sổ + `status.json` + brain quirks +
-  consent hash-chain + task artifacts. ph-01/02/03/05 là
-  prose+config rẻ, độc lập; **ph-04** port cả `.ps1` và rebase
-  trên consent-learns nếu write-path consents.jsonl đổi.
 - [ ] `no-llm-macro` **ph-02** — chip gợi ý "lưu thành công cụ".
 - [ ] `trust-harness` **ph-02** — skill-verify endpoint.
 - [ ] `trust-harness` **ph-04** — quyền 15 phút (card-UI chạy SAU

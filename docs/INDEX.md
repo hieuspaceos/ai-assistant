@@ -16,6 +16,7 @@ Chỉ là bản đồ điều hướng. Hành vi thật nằm trong source, skil
 | Triển khai cty / fleet | `fleet.md` → `distribution.md` → `../deploy/DEPLOY.md` |
 | Bảo mật / quyền truy cập | `SECURITY.md` |
 | Biết dự án đi đâu | `strategy.md` → `project-roadmap.md` |
+| Đang làm plan nào, tới đâu | `../plans/INDEX.md` (bảng điều khiển + tiến độ) |
 
 Entry gốc: [`README.md`](../README.md) · Quy tắc session: [`AGENTS.md`](../AGENTS.md)
 

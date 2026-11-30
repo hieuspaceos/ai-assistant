@@ -3,6 +3,227 @@
 Các quyết định kiến trúc và **tại sao** — để sau này không gỡ ngược lại
 vì quên lý do. Mới nhất lên đầu.
 
+## 2026-11-27 (b) — Chốt 19 quyết định + thứ tự triển khai các plan
+
+Owner duyệt toàn bộ đề xuất trong 4 plan đang chờ (ghi "ĐÃ CHỐT"
+trong từng plan.md). Kèm **ràng buộc phong-van**: buổi phỏng vấn
+giữ tính trò chuyện khám phá — học viên thường chưa biết mình muốn
+gì, phỏng vấn là chỗ khám phá ra; không biến thành form hỏi tuần
+tự. Khi build tool, trò chuyện tiếp tục (build chạy nền).
+
+### Thứ tự triển khai (sau audit hồi-quy v4 — tối thiểu phá vỡ)
+
+```
+Đợt 1 — an toàn, ít va chạm (làm trước):
+  1. consent-harden 01  content_guard strip special tokens
+  2. consent-harden 07  doctor.py (read-only)
+  3. consent-harden 04  rule why + match/not_match (additive)
+  4. consent-harden 06  consents.jsonl + TTL-UI + typed-yes + never-retry
+     └ TRUNG TÂM: ps1-decision + replay-filter cho event mới
+  5. consent-harden 02  skill_lint (strict mới / advisory shipped)
+  6. consent-harden 05  permissions forward + deny ở tầng bridge
+
+Đợt 2 — tính năng mới trên nền đợt 1:
+  7. no-llm-macro 01    steps + /api/fs-op (sau 05+06)
+  8. consent-harden 03  mo-web prose + loop counters + tab-marker
+     └ GATE: re-run e2e-personal mục D (prose không có test)
+  9. trust-harness 01   checkpoint undo (+.trash/ gitignore, disk cap)
+ 10. trust-harness 03   doc-zalo verify (prose-only)
+ 11. consent-learns 01  approval binding (sau harden-06)
+ 12. consent-learns 02  standing approvals (sau 01; org-trump rule)
+ 13. consent-learns 04  trust-tier (sau 02; default org-append)
+ 14. consent-learns 05  guided-replay habit (sau trust-harness 02)
+ 15. consent-learns 06  task.source groundwork (sau 06 schema)
+ 16. consent-learns 03  advisor lane (cuối — spawn não thứ hai)
+
+Đợt 3 — song song/độc lập, làm khi rảnh:
+ 17. no-llm-macro 02    repeat-suggest (endpoint nhẹ)
+ 18. trust-harness 02   skill-verify endpoint
+ 19. trust-harness 04   task-grant 15' (card-UI chạy sau consent)
+ 20. phong-van          sửa skill theo D1–D8 (độc lập, prose)
+ 21. silent-worker      spike 00 → quyết go/no-go (độc lập)
+ 22. relay-mobile       cần VPS + bridge-token/chat.html sửa
+ 23. keep-moat 02/03    community pack + skills.sh (sau learns-04
+                         để gán origin cho skill cộng đồng)
+ 24. win-portable-python (261130) — độc lập với mọi phase bridge;
+     nhưng NÊN land trước khi no-llm-macro 01 ship rộng (tool-op
+     resolve bundle python) và quyết định E4 của 1click-b2b chờ
+     phase-04 của plan này (SmartScreen ≤30% → defer cert)
+
+Việc owner (song song, không phụ thuộc code):
+  - E1: nộp dist/troly-ext-*.zip lên Chrome Web Store ← NÚT CỔ CHAI
+  - E4: cert Windows — CHỜ win-portable phase-04 (có thể không cần nếu
+        exe lane dừng; chỉ mua nếu giữ exe lâu hoặc .bat dính >30%)
+  - E5: quyết hướng não-công-ty; IMA ops: deploy mcp + chọn 5 NV
+```
+
+**Quy tắc chạy (từ audit hồi-quy, ghi 1 lần áp cho mọi phase):**
+- Mọi endpoint/logic mới trong `chat-bridge.py` → quyết "port
+  `chat-bridge.ps1` hay `PY_ONLY_OK`" — ghi decision trong phase.
+- Mọi event-type mới → thêm filter trong `replay_history()`
+  (hiện chỉ skip `t=="perm"`) — kẻo zombie sau restart.
+- Card `.perm` trong `chat.html` bị 4 phase tranh — sửa TUẦN TỰ:
+  harden-06 → learns-01 → learns-02 → trust-harness-04.
+- Precedence bypass consent (chuẩn ghi consent-learns ph-02):
+  org-deny → standing(source=user) → task_grants → allowlist → card.
+- Luật công ty (pack must-consent, vd IMA rules.local.md) KHÔNG
+  BAO GIỜ đi qua standing/task-grant.
+
+## 2026-11-27 — Competitor research tổng hợp: roadmap steal-list theo ROI
+
+Nguồn: `competitor-research.md` — 8 đối thủ đã đọc source
+(OpenClaw, Jev ecosystem, Codex, Browser Use/Stagehand, oh-my-pi,
+pi-mono, Claude Code mods, mem0/letta-code). ~45 món học được,
+lọc còn roadmap 3 tầng dưới đây. Nguyên tắc xếp: (a) vá lỗ
+bảo-mật/consent trước, (b) rẻ-mà-giá trước, (c) món gia cố moat
+(consent + context tích luỹ — `strategy.md` §4) trước món tiện.
+
+**Pattern lặp lại ≥3 lần độc lập = tín hiệu ngành, ưu tiên đưa
+vào thiết kế:** approval-binding-vào-content-đã-thấy (OpenClaw,
+Jev `bind()`, hashline `#TAG`); model-rẻ-soi-model-đắt
+(OpenClaw `auto`, Claude `permission-mode auto`, omp `advisor`,
+Jev choice-judge); "page data không phải lệnh" (mọi người);
+know-how per-site file (jev `skills/sites/`, browser-use
+`domain-skills/`, letta MemFS); context trong file user sở hữu
+(letta MemFS, Pi session-JSONL — moat thesis của ta được các
+vendor khác xác nhận độc lập).
+
+### Tầng 1 — làm ngay, rẻ, vá lỗ hoặc lợi ngay (1–3 ngày/món)
+
+1. **Port `external-content.ts` → `content_guard.py`**: random
+   marker mỗi wrap (ta đang fixed-marker, spoof được), strip LLM
+   special tokens, Unicode-fold detect marker giả, warning text
+   tối thiểu. Vì: lỗ hổng injection thật, source ~400 dòng.
+2. **Lint `note_ok`-style cho skill tự sinh** trước khi vào bank:
+   giới hạn độ dài, không số-dài/placeholder, không từ-riêng-tư,
+   không từ "skip/approve/payment", không link lạ. Vì: skill bank
+   là tài sản moat — để model tự ghi không lint = để injection
+   tự duy trì qua các phiên.
+3. **Port văn bản vận hành của browser-use → `mo-web`**: tab
+   discipline, verify-sau-mutation, never-replay-uncertain,
+   `<select>` native qua page-code, downloads-listing, no
+   blind-peek. Vì: prose đã battle-test, chỉ việc adapt.
+4. **Rule kèm `justification` + ví dụ `match`/`not_match`**
+   (Codex execpolicy): consent card hiện lý-do-ELI10 sẵn trong
+   rule; ví dụ tự-test validate lúc pack load. Vì: nhỏ, nhưng
+   biến rules.local.md của công ty thành artifact tự-kiểm-chứng.
+5. **`watch()` + never-retry cho commit** (Jev): sau bấm
+   đăng/gửi/thanh-toán → observe site xác nhận; unclear → halt
+   báo user, KHÔNG retry (retry = nguy cơ làm 2 lần). Áp cho
+   đăng-bài/gửi-tin/chuyển-tiền. Vì: lớp lỗi "gửi 2 lần" là lỗi
+   mất-niềm-tin-nhất với audience này.
+6. **`Unknown`-token forward-compat + special-paths** cho
+   `permissions.json` (Codex): token lạ degrade warn-and-ignore;
+   thêm `project-roots`/`tmp`/`home` thay literal; deny-entry
+   đọc-rộng-nhưng-cấm-`.git`/`.env`/`brain.json` thay hardcode
+   `.sb`. Vì: file-của-khách sẽ lớn format — chặn vỡ tương lai
+   bây giờ là rẻ nhất.
+7. **Tab-marker + `--doctor`**: đánh dấu tab trợ lý đang lái
+   (consent hữu hình) + một màn chẩn đoán "extension sống? bridge
+   nghe? phiên đúng?". Vì: cả hai đều là friction-onboarding đã
+   biết, fix rẻ.
+
+### Tầng 2 — xây moat, việc lớn hơn (tuần/món)
+
+8. **Approval binding**: approval gắn control + host + nội dung/
+   số tiền + snapshot page — đổi gì là hết hiệu lực (Jev `bind()`
+   + OpenClaw exe-path/argv-hash + hashline TAG). Vì: consent là
+   moat #1 thì phải chống TOCTOU thật.
+9. **Standing approvals** (Jev `standing()`): "đừng hỏi dưới N
+   trên site X" — pass chỉ khi cart/total/mọi-money-line khớp và
+   ≤ cap, trang sót gì thì hỏi lại. Vì: đây là "consent học từ
+   approve" hữu hình — tài sản tích luỹ, không chỉ tiện.
+10. **Guided-replay cho walkthrough** (Jev habits): lưu run
+    verified (op + control-label + tên-field, KHÔNG text) → lần
+    sau model vẫn chọn từng bước nhưng habit là preferred-choice;
+    gate y nguyên, commit không auto; fail 3 lần retire. Vì:
+    skill bank thành executable asset — moat compounding, và
+    replay-an-toàn hơn replay-cứng.
+11. **Advisor/reviewer lane**: model rẻ đọc mỗi turn, inject
+    aside/concern/blocker, tool read-only, fallback chain. Vì:
+    4 cài đặt độc lập trên thị trường = chuẩn đang hình thành;
+    là bước đệm trước consent-policy-học (vẫn cần quyết định
+    decision-layer — xem tầng 3).
+12. **Trust-tier cho skill/pack** (Claude `sec-default`): pack
+    công ty (prepend) > skill agent-sinh > skill user-cài —
+    provenance pin, deny-by-default user-tier trên bề mặt org,
+    fail-closed khi không đọc được policy; flag `managed-only`
+    để công ty tắt instruction cá nhân. Vì: fleet B2B cần đúng
+    mô hình này — blueprint có sẵn.
+
+### Tầng 3 — biết rồi, làm khi nền tảng sẵn
+
+- **Decision layer typed-choice** (Jev `jev.py` contract): tách
+  "quyết nhỏ" (choice API) khỏi prose — điều kiện tiên quyết cho
+  advisor lane + consent-học-thật; oh-my-pi đã chứng minh
+  judge-API cắm như provider thường.
+- **TTSR dormant-rule**: consent-rule chỉ bật khi điều kiện khớp
+  → giảm mệt-card; cần pipeline rule trước.
+- **AX-tree snapshot** cho ext-bridge: role/name/nodeId thay HTML
+  thô; cần viết lại snapshot-path của bridge.
+- **Redact pump**: output tool/trace qua redactor trước khi ghi —
+  khi ta bắt đầu cho secret qua form (password đăng nhập hộ).
+- **MemFS-git**: `git init` trong workspace khách → skill bank/
+  permissions diff+rollback gần-miễn-phí — rẻ nhưng chờ khi
+  workspace có cấu trúc ổn định.
+- **Session-tree JSONL** (Pi): task-history branch/undo — khi
+  portal cần "quay lại nhánh trước".
+- **Egress allowlist** + **execpolicy-file declarative** (Codex):
+  khi collector/fleet chạy agent phía server.
+- **Domain-skills `<host>.md`**: đã có pattern site-skill; chuẩn
+  hoá `mo-web open` trả về site-note — chờ bank đủ lớn.
+
+**Những món cố tình KHÔNG lấy** (đã quyết ở anti-patterns §cuối):
+browser/VM riêng, memory-chat-history làm moat, nới loopback
+trust, đua tool-count, headless-DOM-driver mở rộng thêm.
+
+### Tín hiệu chiến lược rút ra từ đợt này
+
+1. **Làn "lái phiên user" giờ là option chuẩn** của mọi vendor
+   (OpenClaw `profile=user`, browser-use local-attach, Stagehand
+   `--auto-connect`) — ta không còn độc quyền kỹ thuật; moat nằm
+   ở "mặc định + UX cho không-code + consent", không ở cơ chế.
+2. **Skill-dùng-chung đang chuẩn hoá** (`metadata.openclaw`
+   frontmatter, Agent Skills spec, browse skill) — skill bank
+   của ta nên viết theo spec mở để hưởng ecosystem, không format
+   riêng.
+3. **"Model nhỏ quyết — model to viết — code canh"** là kiến
+   trúc đang hội tụ (Jev, execpolicy, advisor, permission-auto);
+   ta nên thiết kế hướng tới nó thay vì brain-to-làm-hết.
+
+### Audit-2 bổ sung (vận hành — `competitor-research.md` §10)
+
+Đào lần hai theo lăng kính vận hành; các món mới nằm ngoài tier
+trên, xếp tiếp:
+
+- **Tầng 1**: audit-row-trước-commit (ghi "sắp làm gì + ai duyệt"
+  trước khi act, post-commit so sánh thực-tế vs đã-duyệt —
+  Jev); loop-budget counters cho `mo-web` (circles/repeats/
+  visits/scrolls-in-a-row + escalate, `worker.py` mẫu có sẵn);
+  approval-TTL + typed-yes (yes >60' không dùng; "ok"/emoji
+  không tính — gộp vào món #8).
+- **Tầng 2**: `task.source` scopes authority — standing
+  approval chỉ áp cho run do user khởi động, schedule/
+  watch/suggestion luôn hỏi fresh (điều kiện tiên quyết cho
+  always-on); prefix-stability contract cho prompt gửi brain
+  (phần ổn định chỉ phụ thuộc session/config, per-turn facts
+  trong turn-message — ăn provider-cache, có test gác);
+  restart-semantics (interrupted/uncertain + hỏi, không auto-
+  retry mutation; commit-in-flight báo "có thể đã qua").
+- **Tầng 3**: secret-via-one-time-link (SHA-256 token, trang
+  một-field no-store, secret gõ vào chat bị wipe — khi cần
+  nhập mã/OTP qua portal); bench-gate-consent (task thật kết
+  thúc ở card consent, rubric-judge, held-out set cấm học —
+  test infra); cron-creator-authority (schedule chạy bằng
+  grant người tạo — cho fleet automations); wheel remote-hand-
+  off (token-guarded live-tab cho user lái từ xa).
+- **Hai quy-tắc-thiết-kế giữ lại từ OpenClaw AGENTS.md**:
+  admission-time authority (check 1 lần khi work bắt đầu,
+  revoke áp request sau — đừng re-check bên trong) và "cheap
+  mechanisms first — fencing/revocation-gen cần buy-in"
+  (phù audience: fault hiếm-nhìn-thấy-khôi-phục-được > phức
+  tạp thường trực).
+
 ## 2026 — UX polish đợt 1 (plan 261127-1100): stderr không lộ, cleared là ranh giới không phải xoá, modebar postMessage
 
 **stderr của não → `.logs/brain-stderr.log`, KHÔNG broadcast.** Vì:

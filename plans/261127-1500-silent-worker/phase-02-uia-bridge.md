@@ -1,4 +1,4 @@
-# Phase 02 — `uia-bridge` :7685 — "ext-bridge cho app native" (Windows + macOS)
+# Phase 02 — `uia-bridge` :7686 — "ext-bridge cho app native" (Windows + macOS)
 
 ## Lý do
 
@@ -50,7 +50,7 @@ Cơ chế xử lý khi gặp nhóm "không được": `uia-bridge` trả lỗi r
 
 ## Thành phần
 
-- `tools/uia-bridge.py` — HTTP `127.0.0.1:7685`, pattern y hệt
+- `tools/uia-bridge.py` — HTTP `127.0.0.1:7686`, pattern y hệt
   `ext-bridge.py`: token `?token=`/`X-Bridge-Token` (đọc
   `.devin/bridge.token` / `$env:BRIDGE_TOKEN`), JSON `{action,...}` →
   `{ok,...}`. **Chỉ HTTP thuần** — không có client thứ hai như
@@ -122,7 +122,7 @@ Cơ chế xử lý khi gặp nhóm "không được": `uia-bridge` trả lỗi r
 
 ## Test
 
-- `test-bridges.py` nhánh `:7685`: Windows chạy trên VM UTM — attach
+- `test-bridges.py` nhánh `:7686`: Windows chạy trên VM UTM — attach
   Notepad → snapshot → type vào Edit → read ra đúng chữ; macOS chạy
   ngay máy dev — attach TextEdit → tương tự (TextEdit AX đầy đủ).
 - `test-parity.py`: `uia-bridge` chỉ `.py` → ghi `PY_ONLY_OK` kèm lý do.

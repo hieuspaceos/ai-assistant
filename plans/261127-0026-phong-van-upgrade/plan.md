@@ -36,23 +36,35 @@ qua các phiên.
 | P-10 | `ask_user_question` bị skip không có hướng xử lý | thấp | — |
 | P-11 | Vocabulary sót: "Bài học/giáo trình/khoá học" lẫn trong thân skill dù header nói "không phải bài giảng" — e2e pass nên là debt, không phải bug hành vi | thấp | `phong-van` L74-78, 112, 114, 162, 187, 201, 217 |
 | P-12 | Stage 1.5 đứng trước Stage 2 nhưng phụ thuộc output của nó — agent đọc tuần tự dễ chạy sai | thấp | `phong-van` L39-55 |
-| P-13 | Dữ liệu test cũ sót: `tool-01/02` còn slides.html/video.mp4/sample-files/exercise.md (~1.8-1.9MB mỗi folder), manifest `has_slides:true` — nhiễu e2e và ship theo nếu repo là template | thấp | `ls workspace/tool-01-*` |
+| P-13 | ~~Dữ liệu test cũ sót~~ **RESOLVED** (commit `3bd5c1e`): `tool-01/02` chỉ còn guide/sample-files/walkthrough, manifest `has_slides:false` — audit 27-11 verify | thấp | `ls workspace/tool-01-*` |
 | P-14 | Nhịp buổi phỏng vấn: "gom hết → build cuối" tạo cú chờ 5-10 phút và trì hoãn win đầu tiên | trung | `phong-van` Giai đoạn 3→4 tuần tự |
 | P-15 | Naming drift thật đã xảy ra: e2e run 4 (sau commit rename) vẫn ghi agent sinh folder `lesson-03-tach-khach-theo-tinh` — bằng chứng nhẹ rằng vocab sót CÓ THỂ ảnh hưởng output, không chỉ cosmetic | thấp | `report.md` run 4 |
 | P-16 | `learner_name` đang trùng 2 nơi (`config.json` + `manifest.json`) — thêm `learner.json` sẽ là nguồn thứ 3 nếu không quy ước | thấp | `web/app.js` L284/332 đọc `manifest.learner_name` |
 | P-17 | `templates/lesson.md` mới sửa nửa vời: đã nói "tutorial dùng công cụ" nhưng còn "# {{lesson_name_outcome}}", "Bài này dạy bạn dùng công cụ"; `docs/skills-system.md` ghi "20 skill" (thực tế 21/pack) | thấp | `templates/lesson.md` L27-29; `skills-system.md` L10-11 |
 
-## Quyết định thiết kế đề xuất (cần owner duyệt)
+## Quyết định thiết kế — ✅ ĐÃ CHỐT 27-11 (owner duyệt toàn bộ đề xuất)
+
+> **Ràng buộc chủ chốt (ghi khi duyệt):** buổi phỏng vấn phải giữ
+> tính **trò chuyện khám phá** — học viên thường chưa biết mình muốn
+> gì, phỏng vấn chính là chỗ khám phá ra. Mọi thay đổi dưới đây phải
+> dệt vào hội thoại tự nhiên, KHÔNG biến thành form/bảng hỏi tuần
+> tự. Đây là lý do thiết kế hiện tại nặng đối thoại — giữ nguyên
+> tinh thần đó khi áp D1/D2/D7: câu hỏi mới chen vào khi ngữ cảnh
+> tự nhiên chạm tới, không phải checklist bắt buộc trả lời hết.
 
 - **D1 — Phân vai sạch**: phỏng vấn thu `nỗi đau + freq + per_time +
   connector + file/app ví dụ`, bàn giao spec; `tao-cong-cu` đảm nhiệm
   spec-grade intake (file thật, output mong muốn, edge case, người nhận
   kết quả) cho TỪNG tool — hưởng lợi cả đường ad-hoc "biến việc vừa
-  làm thành công cụ".
-- **D2 — Nhịp xen kẽ** (đề xuất): xác nhận 1 nỗi đau → tao-cong-cu
+  làm thành công cụ". *(Chốt: giữ giọng trò chuyện — không hỏi dồn
+  các field; spec-grade intake của tao-cong-cu cũng hỏi trong mạch
+  làm, không phải form trước khi build.)*
+- **D2 — Nhịp xen kẽ** ✅ CHỐT: xác nhận 1 nỗi đau → tao-cong-cu
   build → chạy walkthrough luôn → nỗi đau tiếp. Win sớm thay vì chờ
-  cuối buổi. Phương án còn lại: giữ gom→build hàng loạt, chỉ thêm
-  "chạy tool đầu" ở cuối.
+  cuối buổi. *(Lưu ý từ ràng buộc: nhịp xen kẽ KHÔNG có nghĩa vội —
+  "xác nhận" vẫn là khâu trò chuyện khám phá; khi tool đang build
+  (~1-2'), tiếp tục trò chuyện với học viên thay vì để màn hình
+  chờ — build chạy nền, chat không đứng.)*
 - **D3 — Done-criteria**: buổi phỏng vấn "xong" khi ≥1 tool đã chạy
   trọn với học viên nhìn thấy (dùng `auto`/`check`/`cond`).
 - **D4 — `workspace/learner.json`** ghi tăng dần trong suốt buổi:
@@ -84,11 +96,14 @@ qua các phiên.
   hàng loạt/auto-reply/thanh toán/cào data → đặt ranh giới bằng lời
   tử tế, đề xuất biến thể an toàn (soạn sẵn để duyệt tay), không nhận
   làm tool tự-động-hoàn-toàn.
-- **D7 — Câu hỏi thêm** (mỗi câu một mục đích): nghề/chức danh (chọn
-  bot role đúng, tránh bug "Lan — văn phòng"); freq + per_time (routing
-  skill-vs-guide + ROI); "file này từ đâu tới, xong gửi ai" (upstream/
-  downstream → spec output); "đã thử AI nào chưa, sao bỏ" (kỳ vọng cũ);
-  câu chốt goal ("khỏi phải làm gì thì mừng").
+- **D7 — Câu hỏi thêm** ✅ CHỐT (mỗi câu một mục đích): nghề/chức
+  danh (chọn bot role đúng, tránh bug "Lan — văn phòng"); freq +
+  per_time (routing skill-vs-guide + ROI); "file này từ đâu tới, xong
+  gửi ai" (upstream/downstream → spec output); "đã thử AI nào chưa,
+  sao bỏ" (kỳ vọng cũ); câu chốt goal ("khỏi phải làm gì thì mừng").
+  *(Ràng buộc: các câu này dệt vào mạch trò chuyện — hỏi khi ngữ
+  cảnh tự nhiên gợi tới, KHÔNG hỏi như phiếu điền thông tin; thiếu
+  câu nào thì hỏi lại sau, không chặn tiến trình.)*
 - **D8 — Không làm** (ghi rõ để khỏi tranh luận lại): frontier/design
   -tree của `grilling`; learning-records/retrieval/spacing của `teach`;
   SINH workflow card mới (walkthrough đã chiếm vai trò — chỉ ĐỌC
@@ -101,7 +116,7 @@ qua các phiên.
 hiện giống hệt nhau từng byte (`diff -q` sạch). Mọi sửa đổi skill → sửa ở
 `.devin/skills/` rồi copy nguyên file sang `skill-packs/vi/` + viết bản en
 tương đương trong `skill-packs/en/` (bản en là dịch, không cần giống chữ)
-+ chạy `tools/test-packs.py`. Quên đồng bộ = bản đóng gói `troly` thiếu
++ chạy `tests/test-packs.py`. Quên đồng bộ = bản đóng gói `troly` thiếu
 skill — đã từng mất `/clone-trang` vì lỗi này.
 
 ### Phase 1 — Sửa `/phong-van` (doc, không đụng runtime)
@@ -162,11 +177,11 @@ Task "re-entry đọc learner.json" nằm ở Phase 3 vì cần file tồn tại
 ### Phase 5 — Đồng bộ + dọn dẹp
 
 - [ ] Đồng bộ bản en: `skill-packs/en/interview` + `skill-packs/en/
-      make-tool` theo thay đổi vi; chạy `tools/test-packs.py`. (Hiện
+      make-tool` theo thay đổi vi; chạy `tests/test-packs.py`. (Hiện
       packs đang sạch — vi 21 ↔ en 21, active == pack vi.)
-- [ ] Chạy `tools/test-walkthrough.py` cho mọi walkthrough sinh ra.
-- [ ] Dọn `workspace/tool-01,02` artifact cũ + sửa manifest flags
-      (P-13) hoặc ghi rõ là fixture test.
+- [ ] Chạy `tests/test-walkthrough.py` cho mọi walkthrough sinh ra.
+- [x] Dọn `workspace/tool-01,02` artifact cũ + sửa manifest flags
+      (P-13) — commit `3bd5c1e`, audit 27-11 verify.
 - [ ] Sửa `templates/lesson.md` phần vocab còn sót + `skills-system.md`
       "20 skill" → 21 (P-17); rà `AGENTS.md` chỗ "dẫn một bài".
 - [ ] Retest e2e persona (ít nhất đường pain file-based có pick-file +

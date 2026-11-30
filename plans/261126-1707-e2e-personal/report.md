@@ -38,7 +38,7 @@ Ngày: 2026-11-26 (đợt 2). Environment reset sạch: `~/TroLyAI-e2e` + `~/lan
 - `tools/ensure-deps.py` — mới, venv auto-provision
 - `web/onboarding.html` — pick-folder button, F-007 guard
 - `web/chat.html` — F-011 countdown hint, F-010 label
-- `tools/test-gates.py` — khai /api/pick-folder OPEN_OK
+- `tests/test-gates.py` — khai /api/pick-folder OPEN_OK
 - `tools/content_guard.py`, `tools/gen-sandbox.py` — allowlist + deny-write (F-008)
 - `findings.md`, `report.md`
 

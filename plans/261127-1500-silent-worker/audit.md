@@ -96,7 +96,9 @@ Skill quy định action ghi luôn truyền `tabId` hoặc `scope:"agent"`.
   Việt, char-mode chỉ cho Sheets grid.
 - A10: File tải trong cửa sổ agent hiện trong download shelf của user —
   chấp nhận, note.
-- A11: Kiểm tra port 7685 trống khi implement (chưa ai dùng).
+- A11: Port đụng — relay-mobile phase-02 đã chiếm `:7685` cho
+  connector listener. Đã đổi uia-bridge → `:7686` (audit 27-11).
+  Kiểm tra 7686 trống khi implement.
 - A12: Học viên mở DevTools trên tab agent → attach debugger fail →
   trả lỗi rõ "đang bật devtools".
 
