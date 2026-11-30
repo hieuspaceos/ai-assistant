@@ -41,7 +41,7 @@ trên tab nền. Vấn đề OS-side mới cần cơ chế mới (UIA).
    agent ──HTTP──▶ ext-bridge :7684 ──WS──▶ extension ──┤   cùng profile → giữ login
                     └─ DOM actions + t* (không activate)
 
-   agent ──HTTP──▶ uia-bridge :7685 ──▶ Windows: UI Automation
+   agent ──HTTP──▶ uia-bridge :7686 ──▶ Windows: UI Automation
                     Invoke/Value only —            macOS: Accessibility API (AX)
                     không chuột, không SetFocus
 
@@ -58,7 +58,7 @@ trên tab nền. Vấn đề OS-side mới cần cơ chế mới (UIA).
 |---|---|---|
 | 00 | **Spike go/no-go** (trước khi build): (a) `Input.*` + `Emulation.setFocusEmulationEnabled` trên tab nền có gõ được Zalo `#richInput` và Sheets grid không; (b) `Page.captureScreenshot` trên tab nền; (c) `windows.create focused:false` + `tabs.update` có raise window không; (d) coverage nút bấm nền: UIA trên Win11 VM (UTM) — Zalo desktop, hộp thoại file, Notepad; AX trên mac — Finder dialog, Safari, Zalo macOS | — |
 | 01 | Extension "agent window" + silent `t*`/`screenshot`/`open` | 00a–c |
-| 02 | `tools/uia-bridge.py` (:7685, Windows) + package troly.spec | 00d |
+| 02 | `tools/uia-bridge.py` (:7686, Windows) + package troly.spec | 00d |
 | 03 | `/api/notify` (py+ps1 parity) → toast portal + OS toast; cập nhật skills + AGENTS.md + tests | 01 (tận dụng), song song được với 02 |
 
 Chi tiết từng phase: `phase-01-agent-window.md`, `phase-02-uia-bridge.md`,
@@ -79,6 +79,12 @@ bấm nhầm cửa sổ học viên).
    `phase-02-uia-bridge.md` mục "Nút nào bấm nền được / không được".
 4. **Banner "đang gỡ lỗi"**: MV3 không tắt được — nhưng nó chỉ hiện trong
    cửa sổ agent, không phải cửa sổ học viên. Chấp nhận.
+5. **Việc dài giữ state theo task artifacts** (harness-lessons ph-05):
+   silent-worker sẽ chạy việc nền kéo dài qua nhiều lượt → mọi việc
+   >1 session dùng convention `workspace/tasks/<slug>/`
+   (`task.json` chỉ-tick-`done` + `progress.txt` + `run.md`) thay vì
+   giữ state trong chat history. Notify (ph-03) báo xong/kẹt cũng trỏ
+   học viên vào task folder.
 
 ## Rủi ro chính
 

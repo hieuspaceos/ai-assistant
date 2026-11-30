@@ -9,6 +9,7 @@ status ∈ pending | in_progress | done | blocked | waiting_owner.
 
 Lệnh:
   --set <id> <status> [--gate "..."] [--note "..."]   ghi entry + updated
+  --rm <id>                                         xoá entry (plan xong)
   --check                                           so INDEX.md, báo lệch
   (không arg)                                       in bảng ngắn
 
@@ -106,6 +107,12 @@ def cmd_set(pid, status, gate=None, note=None):
     print(f"{pid} → {status}" + (f" (gate: {gate})" if gate else ""))
 
 
+def cmd_rm(pid):
+    entries = [e for e in load_entries() if e["id"] != pid]
+    save_entries(entries)
+    print(f"xoá entry {pid}")
+
+
 def cmd_check():
     entries = load_entries()
     by_id = {e["id"]: e for e in entries}
@@ -123,7 +130,8 @@ def cmd_check():
     for d in sorted(folders):
         if d not in by_id:
             bad.append(f"folder chưa có entry: {d}")
-        elif d not in expect:
+        elif d not in expect and by_id[d]["status"] != "done":
+            # done + gỡ khỏi INDEX nhưng giữ folder (chưa-commit) = hợp lệ
             bad.append(f"không thấy trong INDEX: {d}")
     for e in entries:
         if e["id"] not in folders:
@@ -157,6 +165,11 @@ def main(argv):
             else:
                 raise SystemExit(f"tham số lạ: {rest[0]}")
         cmd_set(argv[1], argv[2], gate, note)
+        return 0
+    if argv[:1] == ["--rm"]:
+        if len(argv) != 2:
+            raise SystemExit("dùng: --rm <id>")
+        cmd_rm(argv[1])
         return 0
     if argv[:1] == ["--check"]:
         return cmd_check()

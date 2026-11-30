@@ -212,6 +212,19 @@ Trợ lý giống người giúp việc chỉ được mở những ngăn tủ c
    không lệch bản người. Plan xong hẳn thì xoá folder + xoá dòng
    (git giữ lịch sử). Tôn trọng note "sau X" và 5 quy tắc chạy
    cuối file.
+7. **Việc học viên kéo dài >1 session hoặc >5 bước** (clone nhiều
+   trang, xử lý hàng chục file, đăng loạt bài) → tạo sổ riêng
+   `workspace/tasks/<slug>/` ngay lượt đầu, tách khỏi chat history:
+   - `task.json` — `[{"step": "...", "done": false}]` — CHỈ đổi
+     `done`, không xoá/sửa step, không bịa thêm field.
+   - `progress.txt` — ghi tự do: đã làm gì, kẹt ở đâu, làm gì tiếp.
+   - `run.md` — cách resume: mở file/app nào, kiểm gì trước khi
+     làm tiếp (viết bằng lời thường — học viên đọc được).
+   Session sau (kể cả session quên sạch chat): đọc `progress.txt`
+   + `task.json` → kiểm cơ bản theo `run.md` → làm step tiếp.
+   **Chỉ tick `done` sau khi verify thật** — mở file kết quả hoặc
+   ext-bridge `read`/`screenshot` trang, không được tick theo nhớ.
+   Task xong → move folder sang `workspace/tasks/_done/`.
 
 ## Khi học viên kẹt
 
