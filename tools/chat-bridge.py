@@ -129,6 +129,8 @@ BRAIN_PRESETS = [
      "auto": True,
      "desc": {"vi": "Não mặc định — đi kèm bộ trợ lý này",
               "en": "Default brain — ships with this assistant"},
+     "quirks": {"vi": "não mặc định của app — khớp portal và skill nhất",
+                "en": "the app's default brain — best fit for the portal and skills"},
      "install": {"url": "https://devin.ai",
                  "hint": {"vi": "mở trang Devin, làm theo hướng dẫn cài CLI rồi đăng nhập",
                           "en": "open Devin's site, follow the CLI install guide, then sign in"}}},
@@ -138,6 +140,8 @@ BRAIN_PRESETS = [
      "auto": True,
      "desc": {"vi": "Miễn phí với tài khoản Google cá nhân — não gợi ý cho người mới",
               "en": "Free with a personal Google account — suggested brain for new users"},
+     "quirks": {"vi": "ACP native, cài 1-nút; cân bằng tốt giữa chat và terminal",
+                "en": "native ACP, one-step install; balanced across chat and terminal"},
      "install": {"url": "https://github.com/google-gemini/gemini-cli",
                  "hint": {"vi": "làm theo mục Install trong trang này — cần Node.js",
                           "en": "follow the Install section on this page — needs Node.js"}}},
@@ -146,6 +150,10 @@ BRAIN_PRESETS = [
      "terminal": "codex", "requires": ["npx", "codex"], "cost": "paid",
      "desc": {"vi": "Qua adapter codex-acp — cần cài + đăng nhập Codex CLI",
               "en": "Via codex-acp adapter — needs Codex CLI installed and signed in"},
+     "quirks": {"vi": "shell-forward: phát huy nhất ở Terminal mode; "
+                      "trong chat-mode (không shell) sẽ yếu hơn",
+                "en": "shell-forward: shines in Terminal mode; "
+                      "weaker in chat mode (no shell)"},
      "install": {"url": "https://github.com/openai/codex",
                  "hint": {"vi": "làm theo mục Install trong trang này rồi đăng nhập tài khoản OpenAI",
                           "en": "follow the Install section, then sign in with your OpenAI account"}}},
@@ -154,6 +162,8 @@ BRAIN_PRESETS = [
      "terminal": "claude", "requires": ["npx", "claude"], "cost": "paid",
      "desc": {"vi": "Qua adapter claude-agent-acp — cần cài + đăng nhập Claude Code",
               "en": "Via claude-agent-acp adapter — needs Claude Code installed and signed in"},
+     "quirks": {"vi": "thích đọc file trước khi sửa; mạnh về việc kéo dài nhiều phiên",
+                "en": "likes to read files before editing; strong on long multi-session work"},
      "install": {"url": "https://claude.com/claude-code",
                  "hint": {"vi": "mở trang Claude Code, cài theo hướng dẫn rồi đăng nhập",
                           "en": "open the Claude Code page, install per instructions, then sign in"}}},
@@ -162,6 +172,8 @@ BRAIN_PRESETS = [
      "terminal": "opencode", "requires": ["opencode"], "cost": "byok",
      "desc": {"vi": "App miễn phí — cần tự nối model (API key) của bạn",
               "en": "Free app — needs your own model (API key) connected"},
+     "quirks": {"vi": "mang model của bạn — chất lượng tuỳ model nối vào",
+                "en": "bring your own model — quality depends on the model you connect"},
      "install": {"url": "https://opencode.ai",
                  "hint": {"vi": "mở trang OpenCode rồi làm theo hướng dẫn cài",
                           "en": "open the OpenCode site and follow its install guide"}}},
@@ -170,6 +182,8 @@ BRAIN_PRESETS = [
      "terminal": "goose", "requires": ["goose"], "cost": "byok",
      "desc": {"vi": "App miễn phí — cần tự nối model (API key) của bạn",
               "en": "Free app — needs your own model (API key) connected"},
+     "quirks": {"vi": "mang model của bạn — chất lượng tuỳ model nối vào",
+                "en": "bring your own model — quality depends on the model you connect"},
      "install": {"url": "https://block.github.io/goose",
                  "hint": {"vi": "mở trang Goose rồi làm theo hướng dẫn cài",
                           "en": "open the Goose site and follow its install guide"}}},
@@ -223,6 +237,15 @@ def load_brain():
                           "args": [str(a)[:500]
                                    for a in (adv.get("args") or [])][:8],
                           "timeout": min(30.0, max(2.0, _to))}
+    # quirks (harness-lessons ph-03): ghi chú "tính khí" não — TEXT HIỂN
+    # THỊ, tuyệt đối không feed vào cmd/args/terminal. File ghi string
+    # (cap 200); preset ghi dict vi/en. Dạng khác → bỏ, file hỏng
+    # không rơi vào nhánh lạ.
+    q = out.get("quirks")
+    if isinstance(q, str):
+        out["quirks"] = q[:200]
+    elif not isinstance(q, dict):
+        out.pop("quirks", None)
     return out
 
 event_store = []          # các event còn giữ (đầu store có thể đã bị cắt)
@@ -2386,9 +2409,11 @@ class Handler(BaseHTTPRequestHandler):
                 "cmd_display": " ".join([p["cmd"]] + p["args"]),
                 "installed": all(shutil.which(r)
                                  for r in p.get("requires", [p["cmd"]])),
+                "quirks": p.get("quirks"),
             })
         self._json({"current": {k: cur.get(k)
-                                for k in ("id", "label", "cmd", "args", "terminal")},
+                                for k in ("id", "label", "cmd", "args",
+                                          "terminal", "quirks")},
                     "presets": presets})
 
     def _g_poll(self):
@@ -3302,11 +3327,13 @@ class Handler(BaseHTTPRequestHandler):
         title = (f"Đổi não sang {preset['label']}?" if preset
                  else f"Chạy lệnh tùy ý \"{disp}\" làm não?")
         def _apply(b=b):
-            # field advisor (ph-03) nằm ngoài preset/custom form — giữ
-            # lại khi đổi não kẻo mất cấu hình não phụ
+            # field advisor (ph-03)/quirks (harness-lessons) nằm ngoài
+            # preset/custom form — giữ lại khi đổi não kẻo mất cấu hình
             cur = load_json(BRAIN_FP, {})
-            if isinstance(cur, dict) and cur.get("advisor") is not None:
-                b["advisor"] = cur["advisor"]
+            if isinstance(cur, dict):
+                for keep in ("advisor", "quirks"):
+                    if cur.get(keep) is not None:
+                        b[keep] = cur[keep]
             save_json(BRAIN_FP, b)
             spawn_brain()
             # advisor config có thể đã đổi theo file mới — giết process

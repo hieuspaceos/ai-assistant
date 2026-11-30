@@ -343,7 +343,7 @@ function stepBrain(){
       const recBadge=(selBrain===p.id&&!p.installed)?` <span class="badge" style="background:#fff3e0;color:#e65100">${t('brainRec')}</span>`:'';
       const o=el(`<div class="opt${p.installed?'':' dis'}${selBrain===p.id?' sel':''}">
         <span class="flag">${p.installed?'🧠':'⚪'}</span>
-        <div><b>${p.label}</b><span class="badge${p.installed?'':' off'}">${p.installed?t('brainIn'):t('brainOut')}</span>${costBadge}${recBadge}<small>${(p.desc&&p.desc[lang])||''}</small></div></div>`);
+        <div><b>${p.label}</b><span class="badge${p.installed?'':' off'}">${p.installed?t('brainIn'):t('brainOut')}</span>${costBadge}${recBadge}<small>${(p.desc&&p.desc[lang])||''}</small>${(p.quirks&&(p.quirks[lang]||p.quirks.vi))?`<small class="note">${esc(p.quirks[lang]||p.quirks.vi)}</small>`:''}</div></div>`);
       o.onclick=()=>{ if(!p.installed) return; selBrain=p.id; show(d); };
       // chưa cài: não "auto" có nút tự cài (script bridge làm hết —
       // tải node portable, không cần admin); não khác mở trang hướng dẫn

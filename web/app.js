@@ -1115,10 +1115,21 @@ async function renderBrain() {
       sel.appendChild(o);
     });
     sel.value = (d.current && d.current.id) || 'devin';
+    // quirks (ghi chú tính khí não) — text hiển thị, dữ liệu file/pack
+    // nên luôn qua textContent; preset thiếu quirks thì không hiện gì
+    const qk = document.createElement('small');
+    qk.className = 'brain-quirks';
+    const qkFor = id => {
+      const p = (d.presets || []).find(x => x.id === id);
+      const q = (p && p.quirks) || (d.current && d.current.id === id && d.current.quirks) || '';
+      return typeof q === 'string' ? q : (q[LANG] || q.vi || '');
+    };
+    const qkSet = () => { qk.textContent = qkFor(sel.value); };
+    qkSet();
     const msg = document.createElement('span');
     msg.className = 'brain-msg';
     sel.onchange = async () => {
-      sel.disabled = true; msg.textContent = t('brainSwitching');
+      sel.disabled = true; msg.textContent = t('brainSwitching'); qkSet();
       try {
         const r = await (await bfetch(BRIDGE_URL + '/api/brain', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -1137,7 +1148,7 @@ async function renderBrain() {
       sel.disabled = false;
       setTimeout(() => { msg.textContent = ''; }, 5000);
     };
-    row.appendChild(sel); row.appendChild(msg);
+    row.appendChild(sel); row.appendChild(msg); row.appendChild(qk);
   } catch { /* bridge chưa chạy — giấu mục này */ }
 }
 

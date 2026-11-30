@@ -93,17 +93,23 @@ function Get-ExtVersion {
 # đăng nhập — vd codex-acp cần `codex`).
 $BrainPresets = @(
     [pscustomobject]@{ id="devin";   label="Devin";                   cmd="devin";   args=@("acp","--process-model","in-process");        terminal="devin";   requires=@("devin");   cost="paid";  auto=$true;
-        desc=@{ vi="Não mặc định — đi kèm bộ trợ lý này";                              en="Default brain — ships with this assistant" } }
+        desc=@{ vi="Não mặc định — đi kèm bộ trợ lý này";                              en="Default brain — ships with this assistant" }
+        quirks=@{ vi="não mặc định của app — khớp portal và skill nhất";               en="the app's default brain — best fit for the portal and skills" } }
     [pscustomobject]@{ id="gemini";  label="Gemini CLI (Google)";     cmd="gemini";  args=@("--acp");                                      terminal="gemini";  requires=@("gemini");  cost="free";  auto=$true;
-        desc=@{ vi="Miễn phí với tài khoản Google cá nhân — não gợi ý cho người mới";  en="Free with a personal Google account — suggested brain for new users" } }
+        desc=@{ vi="Miễn phí với tài khoản Google cá nhân — não gợi ý cho người mới";  en="Free with a personal Google account — suggested brain for new users" }
+        quirks=@{ vi="ACP native, cài 1-nút; cân bằng tốt giữa chat và terminal";      en="native ACP, one-step install; balanced across chat and terminal" } }
     [pscustomobject]@{ id="codex";   label="Codex CLI (OpenAI)";      cmd="npx";     args=@("-y","@agentclientprotocol/codex-acp");        terminal="codex";   requires=@("npx","codex"); cost="paid";
-        desc=@{ vi="Qua adapter codex-acp — cần cài + đăng nhập Codex CLI";            en="Via codex-acp adapter — needs Codex CLI installed and signed in" } }
+        desc=@{ vi="Qua adapter codex-acp — cần cài + đăng nhập Codex CLI";            en="Via codex-acp adapter — needs Codex CLI installed and signed in" }
+        quirks=@{ vi="shell-forward: phát huy nhất ở Terminal mode; trong chat-mode (không shell) sẽ yếu hơn"; en="shell-forward: shines in Terminal mode; weaker in chat mode (no shell)" } }
     [pscustomobject]@{ id="claude";  label="Claude Code (Anthropic)"; cmd="npx";     args=@("-y","@agentclientprotocol/claude-agent-acp"); terminal="claude";  requires=@("npx","claude"); cost="paid";
-        desc=@{ vi="Qua adapter claude-agent-acp — cần cài + đăng nhập Claude Code";   en="Via claude-agent-acp adapter — needs Claude Code installed and signed in" } }
+        desc=@{ vi="Qua adapter claude-agent-acp — cần cài + đăng nhập Claude Code";   en="Via claude-agent-acp adapter — needs Claude Code installed and signed in" }
+        quirks=@{ vi="thích đọc file trước khi sửa; mạnh về việc kéo dài nhiều phiên"; en="likes to read files before editing; strong on long multi-session work" } }
     [pscustomobject]@{ id="opencode"; label="OpenCode";               cmd="opencode"; args=@("acp");                                       terminal="opencode"; requires=@("opencode"); cost="byok";
-        desc=@{ vi="App miễn phí — cần tự nối model (API key) của bạn";                en="Free app — needs your own model (API key) connected" } }
+        desc=@{ vi="App miễn phí — cần tự nối model (API key) của bạn";                en="Free app — needs your own model (API key) connected" }
+        quirks=@{ vi="mang model của bạn — chất lượng tuỳ model nối vào";              en="bring your own model — quality depends on the model you connect" } }
     [pscustomobject]@{ id="goose";   label="Goose (Block)";           cmd="goose";   args=@("acp");                                        terminal="goose";   requires=@("goose");   cost="byok";
-        desc=@{ vi="App miễn phí — cần tự nối model (API key) của bạn";                en="Free app — needs your own model (API key) connected" } }
+        desc=@{ vi="App miễn phí — cần tự nối model (API key) của bạn";                en="Free app — needs your own model (API key) connected" }
+        quirks=@{ vi="mang model của bạn — chất lượng tuỳ model nối vào";              en="bring your own model — quality depends on the model you connect" } }
 )
 
 # Interpreter/exec helper không được làm "não" tự nhập — args của chúng
@@ -171,6 +177,24 @@ function Get-Brain {
             ([string]$b.terminal -notmatch '^[A-Za-z0-9_.-]+$') -or
             (Test-BrainDenied ([string]$b.terminal))) {
             $b | Add-Member -NotePropertyName terminal -NotePropertyValue $b.cmd -Force
+        }
+        # quirks (harness-lessons ph-03): text hiển thị — file chỉ giữ
+        # string (cap 200) hoặc object vi/en; dạng khác → bỏ. File thiếu
+        # quirks mà id khớp preset → thừa hưởng quirks preset.
+        if ($b.PSObject.Properties["quirks"]) {
+            if ($b.quirks -is [string] -and $b.quirks.Length -gt 200) {
+                $b.quirks = $b.quirks.Substring(0, 200)
+            } elseif (-not ($b.quirks -is [string]) -and
+                      -not ($b.quirks -is [pscustomobject]) -and
+                      -not ($b.quirks -is [hashtable])) {
+                $b.PSObject.Properties.Remove("quirks")
+            }
+        }
+        if (-not $b.PSObject.Properties["quirks"]) {
+            $pq = $BrainPresets | Where-Object { $_.id -eq $b.id } | Select-Object -First 1
+            if ($pq -and $pq.PSObject.Properties["quirks"]) {
+                $b | Add-Member -NotePropertyName quirks -NotePropertyValue $pq.quirks
+            }
         }
         return $b
     }
@@ -2006,10 +2030,11 @@ try {
                         cost = $p.cost
                         cmd_display = ("$($p.cmd) $($p.args -join ' ')").Trim()
                         installed = $inst
+                        quirks = $p.quirks
                     }
                 }
                 Send-Json $ctx @{
-                    current = @{ id = $cur.id; label = $cur.label; cmd = $cur.cmd; args = @($cur.args); terminal = $cur.terminal }
+                    current = @{ id = $cur.id; label = $cur.label; cmd = $cur.cmd; args = @($cur.args); terminal = $cur.terminal; quirks = $cur.quirks }
                     presets = $pres
                 }
             }
@@ -2687,6 +2712,12 @@ try {
                         $title = "Chạy lệnh tùy ý `"$disp`" làm não?"
                     }
                     $rid = New-Gate $title ({
+                        # quirks/advisor ghi tay ngoài form preset — giữ
+                        # lại khi đổi não (parity _apply của _h_brain py)
+                        $curB = Copy-Props (Load-Json $BrainFp @{})
+                        foreach ($keep in @("advisor", "quirks")) {
+                            if ($null -ne $curB[$keep]) { $b[$keep] = $curB[$keep] }
+                        }
                         Save-Json $BrainFp $b
                         Start-Brain
                     }.GetNewClosure())

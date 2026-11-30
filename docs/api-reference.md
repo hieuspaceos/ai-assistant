@@ -102,7 +102,7 @@ dây — cap 10MB sau giải mã).
 | Path | Trả về |
 |---|---|
 | `/api/health` | `{"ok":true, "brain":"<id não>", "version":"<VERSION>", "extVersion":"<version extension kỳ vọng>"}` — **miễn token** |
-| `/api/brain` | não hiện tại + danh sách preset (kèm cờ `installed`) |
+| `/api/brain` | não hiện tại + danh sách preset (kèm cờ `installed` + `quirks` — ghi chú "tính khí" não dạng `{vi,en}` hoặc string, text hiển thị UI; file `brain.json` ghi quirks phải là string ≤200 ký tự, dạng khác bị loại khi load) |
 | `/api/poll` | output mới từ session não ACP. `?since=<n>` con trỏ; `since<0` = reset (replay toàn bộ + `reset:true`). `?wait=<ms>` = long-poll: chờ tới khi có event mới hoặc hết `wait` (cap 30s) — chỉ `.py`, `.ps1` bỏ qua `wait` (HttpListener tuần tự, giữ request sẽ kẹt mọi call khác). Khi `reset:true` response kèm `perm_pending` = id các card perm (`perm-*` + `local-*`) còn sống ở bridge — UI dùng nó để mờ/khoá card replay lên nhưng đã hết hạn |
 | `/api/permissions` | nội dung `permissions.json` — kèm key `unknown` khi có entry schema-lạ (forward-compat: entry không hiểu trả nguyên, không áp, không crash) |
 | `/api/connections` | nội dung `connections.json` |
