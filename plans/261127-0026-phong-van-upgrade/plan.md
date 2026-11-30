@@ -125,64 +125,64 @@ Lưu ý phụ thuộc: nếu owner duyệt **D2 (nhịp xen kẽ)** thì viết 
 Giai đoạn 3-4 theo dạng xen kẽ ngay trong phase này, tránh viết lại 2 lần.
 Task "re-entry đọc learner.json" nằm ở Phase 3 vì cần file tồn tại trước.
 
-- [ ] Đồng bộ taxonomy: Nhánh A trỏ thẳng sang 3 hình thức của
+- [x] Đồng bộ taxonomy: Nhánh A trỏ thẳng sang 3 hình thức của
       `tao-cong-cu` (skill mới / có sẵn / nhờ tự do), bỏ khái niệm
       "Bài học".
-- [ ] Gập Giai đoạn 1.5 vào cuối Giai đoạn 2 (map connector theo từng
+- [x] Gập Giai đoạn 1.5 vào cuối Giai đoạn 2 (map connector theo từng
       nỗi đau ngay khi xác nhận).
-- [ ] Thêm câu hỏi theo D7 vào đúng nhịp hiện có (không phá giọng
+- [x] Thêm câu hỏi theo D7 vào đúng nhịp hiện có (không phá giọng
       ELI10, mỗi lượt một câu).
-- [ ] Thêm nhánh nhạy cảm (D6) trong Nhánh A.
-- [ ] Thêm routing check: đọc `workspace/workflows/index.json` +
+- [x] Thêm nhánh nhạy cảm (D6) trong Nhánh A.
+- [x] Thêm routing check: đọc `workspace/workflows/index.json` +
       `.devin/skills/` trước khi chốt danh sách — pain khớp workflow/
       skill có sẵn thì nói ngay "nhà bạn có sẵn rồi".
-- [ ] Giai đoạn 6: hỏi nghề tường minh + nếu bot đã tồn tại thì không
+- [x] Giai đoạn 6: hỏi nghề tường minh + nếu bot đã tồn tại thì không
       tạo thêm (bug P-09).
-- [ ] Quy tắc skip `ask_user_question`: skip = dùng phán đoán tốt nhất
+- [x] Quy tắc skip `ask_user_question`: skip = dùng phán đoán tốt nhất
       + ghi vào learner.json, không hỏi lặp.
-- [ ] Dọn vocabulary (P-11, P-12, P-15): "giáo trình/khoá học/bài" →
+- [x] Dọn vocabulary (P-11, P-12, P-15): "giáo trình/khoá học/bài" →
       "bộ công cụ/công cụ/mục" cho nhất quán với header — e2e run 4 đã
       thấy folder `lesson-03` lọt qua sau rename.
 
 ### Phase 2 — Nâng `tao-cong-cu` phần Đầu vào
 
-- [ ] Nâng "hỏi TỐI ĐA 2 câu" thành spec intake đủ để build: file/app
+- [x] Nâng "hỏi TỐI ĐA 2 câu" thành spec intake đủ để build: file/app
       nguồn (xin peek 1 file thật qua folder đã cấp quyền — e2e đã cho
       thấy agent làm được), output mong muốn, 1-2 edge case ("thiếu dữ
       liệu thì sao"), người nhận kết quả.
-- [ ] Skill sinh ra phải có bước tự-kiểm: đọc file/app trước, xác nhận
+- [x] Skill sinh ra phải có bước tự-kiểm: đọc file/app trước, xác nhận
       cấu trúc với học viên, hỏi nếu lệch giả định — đẩy độ bền vào
       tool thay vì dồn hết vào buổi phỏng vấn.
-- [ ] Routing input chính thức: `freq` (từ learner.json/học viên) quyết
+- [x] Routing input chính thức: `freq` (từ learner.json/học viên) quyết
       skill-vs-guide theo luật "không skill cho việc 1 lần" đã có.
 
 ### Phase 3 — `learner.json` + ghi tăng dần
 
-- [ ] Schema theo D4 + quy ước dedup `learner_name` (P-16); ghi sau mỗi
+- [x] Schema theo D4 + quy ước dedup `learner_name` (P-16); ghi sau mỗi
       nỗi đau xác nhận (không đợi cuối buổi).
-- [ ] `tao-cong-cu` cập nhật `status` + `tool` khi build/ran xong.
-- [ ] Re-entry `/phong-van`: đọc status → đề xuất tiếp việc dở (thay
+- [x] `tao-cong-cu` cập nhật `status` + `tool` khi build/ran xong.
+- [x] Re-entry `/phong-van`: đọc status → đề xuất tiếp việc dở (thay
       cho rule "đừng phỏng vấn lại" hiện tại).
-- [ ] `/hoc-bai` đọc learner.json để gọi đúng tên/nỗi đau của họ.
+- [x] `/hoc-bai` đọc learner.json để gọi đúng tên/nỗi đau của họ.
 
 ### Phase 4 — Done-criteria + tool-00 thu nhỏ
 
-- [ ] Phỏng vấn kết thúc bằng chạy thật tool đầu (walkthrough `auto` +
+- [x] Phỏng vấn kết thúc bằng chạy thật tool đầu (walkthrough `auto` +
       `check`) — sửa Giai đoạn 5 thành "mời bấm ▶ chạy cùng mình".
-- [ ] Quy tắc tool-00 mới (D5): chỉ cho connector credentials; login
+- [x] Quy tắc tool-00 mới (D5): chỉ cho connector credentials; login
       -only → `cond`+`open-url` inline.
-- [ ] Nếu duyệt D2 xen kẽ: viết lại nhịp Giai đoạn 3-4 thành vòng
+- [x] Nếu duyệt D2 xen kẽ: viết lại nhịp Giai đoạn 3-4 thành vòng
       "xác nhận → build → chạy → tiếp".
 
 ### Phase 5 — Đồng bộ + dọn dẹp
 
-- [ ] Đồng bộ bản en: `skill-packs/en/interview` + `skill-packs/en/
+- [x] Đồng bộ bản en: `skill-packs/en/interview` + `skill-packs/en/
       make-tool` theo thay đổi vi; chạy `tests/test-packs.py`. (Hiện
       packs đang sạch — vi 21 ↔ en 21, active == pack vi.)
-- [ ] Chạy `tests/test-walkthrough.py` cho mọi walkthrough sinh ra.
+- [x] Chạy `tests/test-walkthrough.py` cho mọi walkthrough sinh ra.
 - [x] Dọn `workspace/tool-01,02` artifact cũ + sửa manifest flags
       (P-13) — commit `3bd5c1e`, audit 27-11 verify.
-- [ ] Sửa `templates/lesson.md` phần vocab còn sót + `skills-system.md`
+- [x] Sửa `templates/lesson.md` phần vocab còn sót + `skills-system.md`
       "20 skill" → 21 (P-17); rà `AGENTS.md` chỗ "dẫn một bài".
 - [ ] Retest e2e persona (ít nhất đường pain file-based có pick-file +
       chạy tool đầu trong buổi).

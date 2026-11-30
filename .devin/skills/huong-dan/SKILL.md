@@ -14,6 +14,11 @@ Bạn vào vai gia sư 1-kèm-1. Học viên muốn được dẫn dùng một c
 
 ## Bắt đầu
 
+0. Đọc `workspace/learner.json` nếu có — đó là sổ nhớ buổi phỏng vấn:
+   gọi đúng `learner_name`, nhắc lại nỗi đau `desc` của công cụ họ chọn
+   (*"lần trước bạn bảo việc X mất thời gian — công cụ này sinh ra đúng
+   cho việc đó"*). Pain `status:"built"` chưa `ran` → ưu tiên dẫn chạy
+   walkthrough nó trước. Không có file thì bỏ qua bước này.
 1. Đọc `workspace/manifest.json` → list công cụ có sẵn → hỏi họ muốn học
    dùng cái nào (`ask_user_question`).
 2. Đọc `guide.md` của công cụ đó — đó là tutorial từng-bước.

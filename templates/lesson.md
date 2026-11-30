@@ -1,10 +1,10 @@
 <!--
-TEMPLATE HƯỚNG DẪN DÙNG CÔNG CỤ — agent điền vào chỗ {{...}} khi sinh bài mới.
+TEMPLATE HƯỚNG DẪN DÙNG CÔNG CỤ — agent điền vào chỗ {{...}} khi sinh mục mới.
 Quy tắc bắt buộc khi điền:
 - Ngôn ngữ theo `workspace/config.json` (vi → tiếng Việt, en → English),
   giọng ELI10 theo AGENTS.md của folder này. Tên bước dịch theo ngôn ngữ
   đó nhưng giữ đúng loại trong từ vựng bước bên dưới.
-- Bài này là một TUTORIAL TỪNG-BƯỚC để dùng một công cụ — như màn
+- Mục này là một TUTORIAL TỪNG-BƯỚC để dùng một công cụ — như màn
   onboarding: bước nào cũng ghi rõ BẤM VÀO ĐÂU, GÕ CHỮ GÌ, TICK Ô NÀO.
 - Mỗi bước = MỘT hành động. Không gộp hai việc vào một bước.
 - Mọi lệnh/prompt mẫu phải copy-paste chạy được ngay, viết bằng lời thường.
@@ -24,9 +24,9 @@ Skill tổ hợp (nhiều lệnh nối nhau) = xích các loại bước này l�
 đúng thứ tự công cụ chạy.
 -->
 
-# {{lesson_name_outcome}}
+# {{tool_name_outcome}}
 
-> Bài này dạy bạn dùng công cụ {{tool_name}} để {{outcome_one_liner}} —
+> Mục này dạy bạn dùng công cụ {{tool_name}} để {{outcome_one_liner}} —
 > việc mà trước giờ {{pain_one_liner}}.
 
 ## Công cụ này làm gì

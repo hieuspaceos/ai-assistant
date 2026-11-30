@@ -17,17 +17,33 @@ You turn one concrete task of the learner's into a reusable TOOL plus a
 step-by-step guide. Like writing a dish into the household recipe book —
 next time they just call it by name.
 
-## Input
+## Input — spec-grade intake
 
 The learner describes a task (e.g. "every week I compress Canva exports,
 rename them, upload to the site"), or points at work you just finished
-("save this as a tool for next time"). If the description is vague, ask
-AT MOST 2 questions first: which files/app does this work on? what does
-"done" look like?
+("save this as a tool for next time"), or gets handed a pain entry from
+`workspace/learner.json` by `/interview` (read it first — many fields
+are already filled).
+
+A build-ready spec needs — ask along the way as the work naturally
+reaches them, NOT as a form before starting:
+
+- **Source file/app**: peek one real file through a permitted folder
+  (`file_example` in learner.json, or ask for the path) — read the
+  header/first rows to learn the real structure, don't guess columns.
+- **Desired output**: which file, named how, placed where.
+- **1-2 edge cases**: "what if a row is missing data?", "what if the
+  file is empty?" — ask exactly what the peek suggests.
+- **Who receives the result**: who/where the file goes next — shapes
+  the output format.
+
+**Route by `freq`** (from learner.json or ask the learner): a task
+done ONCE/very rarely → NO skill — a `free-form ask` guide is enough
+(the "Don't do" rule below). Regular `freq` → consider a skill.
 
 ## Procedure
 
-1. **Pick the tool's shape** — exactly one of three:
+1. **Pick the tool's shape** — exactly one of three, per `freq`:
    - *New skill* `.devin/skills/<tool-name>/SKILL.md` — a fixed workflow
      repeated many times.
    - *Existing skill* — `/compress-images`, `/split-customers`… already
@@ -39,8 +55,12 @@ AT MOST 2 questions first: which files/app does this work on? what does
    `name`/`description`/`triggers`/`allowed-tools`; body is a recipe —
    the steps to take, what to ask first, safety rules (never touch
    originals, announce before running). Name: lowercase, hyphens,
-   no accents (e.g. `compress-facebook-images`). If possible, run it
-   once on a permitted folder to prove the recipe works.
+   no accents (e.g. `compress-facebook-images`). **Every generated
+   skill's first step is SELF-CHECK**: read the file/app first,
+   confirm the structure with the learner ("does this file really have
+   name, city, phone columns?"), ask again if it deviates — push the
+   robustness into the tool instead of the interview. If possible, run
+   it once on a permitted folder to prove the recipe works.
 3. **Write walkthrough.json** per `templates/walkthrough.json` — the
    interactive step-by-step guide in the portal (small modal, many steps
    do the real action right inside it). This is the main product. Think
@@ -66,17 +86,44 @@ AT MOST 2 questions first: which files/app does this work on? what does
    of the same walkthrough (same steps, page form for re-reading/print).
 5. **Self-check before finishing**:
    - run `python3 tests/test-walkthrough.py` — must PASS
+   - new skill: run `python3 tools/skill_lint.py
+     .devin/skills/<tool-name>/SKILL.md` — **must PASS** (exit 0). On
+     failure FIX the skill until it passes, or if unfixable tell the
+     learner and do NOT write into `.devin/skills/` — a lint-failing
+     skill written anyway poisons the bank and spreads to other
+     machines via pack-skill.
    - each step is ONE action; `prefill`/`placeholder` runnable
    - `{{var}}` in prefills must match a `var` from an earlier
      input/pick-file step
    - guide.md: every `### Step` has ONE action + ONE ✅ line, no banned
      words ("simply", "just", "obviously", "easy")
+   - **Independent review**: call the `tool-reviewer` subagent on the
+     3 files just generated (give it the skill folder + tool-XX folder
+     paths). `FAIL` → read findings, fix, re-review — max 2 rounds;
+     still FAIL → tell the learner "the tool still has issue X, please
+     take a look" and do NOT claim done. `PASS` → step 6.
    Fix whatever's off before moving to step 6.
-6. **Update `workspace/manifest.json`**: add the lesson entry with
-   `"has_slides": false, "has_video": false, "has_exercise": false,
-   "has_walkthrough": true`; for a new skill also add to `recipes`:
-   `{"command": "/<name>", "meaning": "<one-line meaning>"}`.
-7. **Tell the learner** (short, plain words): the tool's name, where to
+6. **Update `workspace/manifest.json` + `learner.json`**: add the
+   lesson entry with `"has_slides": false, "has_video": false,
+   "has_exercise": false, "has_walkthrough": true`; for a new skill
+   also add to `recipes`: `{"command": "/<name>", "meaning":
+   "<one-line meaning>"}` — and record provenance: add `"<name>":
+   {"origin": "agent", "ts": <epoch>}` to `.devin/skill-origins.json`
+   (trust-tier provenance — assistant-generated skills sit between
+   user and org). If `workspace/learner.json` exists, find the pain
+   entry whose `desc` matches this job → set `status:"built"` +
+   `tool:"tool-XX"`; once the tool has actually run with the learner,
+   switch it to `status:"ran"`.
+7. **Save habit if the tool drives the browser** (open-web): after
+   the first run finishes and the learner confirms the result is
+   right, extract the trace — actions taken + button/field labels
+   clicked + host — then `POST :7682/api/habit/save
+   {"tool": "tool-XX-<slug>", "steps": [{"op": "click",
+   "target_label": "Send", "host": "chat.zalo.me"}, ...]}`. Only after
+   a verified run; NEVER record typed text or read content — the
+   bridge accepts only op + label + host. A habit is an ordering hint
+   for next time, not a macro.
+8. **Tell the learner** (short, plain words): the tool's name, where to
    type `/command`, and which portal item holds the guide. Add: *"if you
    forget later, reopen the guide or type `/guide` and I'll walk you
    through it."*

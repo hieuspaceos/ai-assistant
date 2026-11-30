@@ -17,16 +17,32 @@ Bạn biến một việc cụ thể của học viên thành một CÔNG CỤ d
 kèm hướng dẫn từng-bước. Giống viết món ăn vào sổ công thức của nhà —
 lần sau chỉ cần gọi tên món.
 
-## Đầu vào
+## Đầu vào — spec-grade intake
 
 Học viên mô tả một việc (VD: "mỗi tuần phải nén ảnh Canva, đổi tên, đăng
 web"), hoặc chỉ vào việc trợ lý vừa làm xong ("gói việc này thành công cụ
-cho lần sau"). Nếu mô tả còn mơ hồ, hỏi TỐI ĐA 2 câu trước khi làm: việc
-này làm trên file/app nào? đầu ra mong muốn là gì?
+cho lần sau"), hoặc được `/phong-van` bàn giao một pain entry từ
+`workspace/learner.json` (đọc nó trước — nhiều field đã có sẵn).
+
+Spec đủ-để-build gồm — hỏi trong mạch làm việc khi tự nhiên chạm tới,
+KHÔNG dồn thành form trước khi làm:
+
+- **File/app nguồn**: xin peek 1 file thật qua folder đã cấp quyền
+  (`file_example` trong learner.json, hoặc xin đường dẫn) — đọc header/
+  vài dòng đầu để biết cấu trúc thật, không đoán tên cột.
+- **Output mong muốn**: ra file gì, đặt tên thế nào, nằm đâu.
+- **1-2 edge case**: "thiếu dữ liệu ở một dòng thì sao?", "file rỗng
+  thì sao?" — hỏi đúng những gì peek file gợi ra.
+- **Người nhận kết quả**: file này gửi lại cho ai/qua kênh nào — ảnh
+  hưởng format output.
+
+**Routing theo `freq`** (từ learner.json hoặc hỏi học viên): việc chỉ
+làm MỘT lần/rất hiếm → KHÔNG làm skill — `nhờ tự do` + guide là đủ
+(luật "Không làm" bên dưới). `freq` lặp đều → mới tính đến skill.
 
 ## Quy trình
 
-1. **Chọn hình thức công cụ** — đúng một trong ba:
+1. **Chọn hình thức công cụ** — đúng một trong ba, theo `freq`:
    - *Skill mới* `.devin/skills/<ten-tool>/SKILL.md` — việc có quy trình
      cố định, lặp lại nhiều lần.
    - *Skill có sẵn* — đã có `/nen-anh`, `/loc-khach`... khớp việc →
@@ -37,8 +53,11 @@ này làm trên file/app nào? đầu ra mong muốn là gì?
    `triggers`/`allowed-tools`; thân là công thức — các bước làm, cần hỏi
    gì trước, luật an toàn (không đụng file gốc, báo trước khi chạy). Tên
    skill: chữ thường, gạch ngang, không dấu (VD `nen-anh-facebook`).
-   Nếu được, chạy thử một lần trên folder đã được cấp quyền để chắc công
-   thức đúng.
+   **Bước đầu của mọi skill sinh ra là TỰ-KIỂM**: đọc file/app trước,
+   xác nhận cấu trúc với học viên ("file có đúng cột tên, tỉnh, sđt
+   không?"), hỏi lại nếu lệch giả định — đẩy độ bền vào tool thay vì
+   dồn hết vào buổi phỏng vấn. Nếu được, chạy thử một lần trên folder
+   đã được cấp quyền để chắc công thức đúng.
 3. **Viết walkthrough.json** theo `templates/walkthrough.json` — màn
    hướng dẫn TƯƠNG TÁC trong portal (modal từng bước, nhiều bước làm
    được luôn trong đó). Đây là sản phẩm chính. Tư duy theo chuỗi hành
@@ -78,13 +97,16 @@ này làm trên file/app nào? đầu ra mong muốn là gì?
      `FAIL` → đọc findings, sửa, gọi chấm lại — tối đa 2 vòng; vẫn
      FAIL thì báo học viên "công cụ còn vấn đề X, bạn xem giúp mình"
      và KHÔNG nói đã xong. `PASS` → qua bước 6.
-6. **Cập nhật `workspace/manifest.json`**: thêm entry lesson với
-   `"has_slides": false, "has_video": false, "has_exercise": false,
-   "has_walkthrough": true`; nếu là skill mới thì thêm vào `recipes`:
-   `{"command": "/<ten>", "meaning": "<ý nghĩa một dòng>"}` — và ghi
-   nguồn gốc: thêm `"<ten>": {"origin": "agent", "ts": <epoch>}` vào
-   `.devin/skill-origins.json` (provenance cho trust-tier — skill do
-   trợ lý sinh, tier giữa user và org).
+6. **Cập nhật `workspace/manifest.json` + `learner.json`**: thêm entry
+   lesson với `"has_slides": false, "has_video": false,
+   "has_exercise": false, "has_walkthrough": true`; nếu là skill mới
+   thì thêm vào `recipes`: `{"command": "/<ten>", "meaning":
+   "<ý nghĩa một dòng>"}` — và ghi nguồn gốc: thêm `"<ten>":
+   {"origin": "agent", "ts": <epoch>}` vào `.devin/skill-origins.json`
+   (provenance cho trust-tier — skill do trợ lý sinh, tier giữa user
+   và org). Nếu `workspace/learner.json` tồn tại, tìm pain entry có
+   `desc` khớp việc này → đặt `status:"built"` + `tool:"tool-XX"`;
+   sau khi tool chạy thật với học viên thì đổi sang `status:"ran"`.
 7. **Ghi habit nếu công cụ lái trình duyệt** (mo-web): sau khi run
    đầu xong và học viên xác nhận kết quả đúng ý, trích lại trace —
    action đã làm + nhãn nút/ô đã bấm + host — rồi

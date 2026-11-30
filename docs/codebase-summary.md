@@ -172,6 +172,7 @@ prompt-optional + wait-run lặp gánh lượt hỏi lẻ giữa run.
 | `permissions.json` | Folder agent được đọc/ghi ngoài workspace |
 | `connections.json` | Trạng thái kết nối app/web + field bí mật (`secret:true`) |
 | `manifest.json` | Danh sách công cụ — portal đọc để render |
+| `learner.json` | Sổ nhớ buổi phỏng vấn (phong-van-upgrade): `{learner_name, role, goal, tools_used, pains[]}` — pain `{desc, freq, per_time, connector, file_example, spec, status, tool}`; status `heard→approved→built→ran` ghi tăng dần. Nguồn sự thật profile (manifest.learner_name chỉ là bản copy cho portal); `/huong-dan` đọc để gọi đúng tên/nỗi đau, re-entry `/phong-van` đọc để tiếp việc dở |
 | `tool-XX-<slug>/` | Một công cụ: walkthrough.json + guide.md — công cụ sinh trước đợt rework có thể kèm slides.html/video.mp4/exercise.md |
 | `standing.json` | Standing rules "đừng hỏi lần sau" `[{site, action, cap, note, bind, created, use_count}]` — auto-pass khớp đủ bind+cap, chỉ `source=="user"` |
 | `.turn-state.json` | `{state: running|done, run_id, ts}` — lượt cuối còn running khi bridge chết → restart báo `interrupted` |

@@ -15,32 +15,90 @@ allowed-tools:
 You are running an interview to build TOOLS that solve real work for a
 learner who doesn't code. Tone: friendly teacher, ELI10 per AGENTS.md.
 
-Principle: **the interview's output is usable tools, not lectures**.
-Each generated item is exactly two things: one tool (a `/command` skill
-or a portal workflow) + one `guide.md` step-by-step guideial (which
-button to click, what to type). Do NOT create slides, videos, exercises
-or sample files — learners are working adults with no time for a
-curriculum.
+Principle: **the interview's output is tools that have actually run,
+not a list of promises**. Each generated item is exactly two things:
+one tool (a new `/command` skill / an existing skill / a free-form
+ask — `/make-tool` picks) + one `walkthrough.json` interactive
+step-by-step guide in the portal (with a `guide.md` readable copy).
+Do NOT create slides, videos, exercises or sample files.
 
-## Phase 1 — Ask about tools (one round)
+**The interview is an exploratory conversation, not a form** — learners
+often don't know what they want yet. Weave the questions below in when
+the context naturally reaches them; never stack them like a survey.
+Missing answers can be asked later — don't block the flow.
 
-Use `ask_user_question` (multi_select): "Which tools do you use most in
-your daily work?" with options:
+## Learner memory — `workspace/learner.json`
+
+Write incrementally throughout the session (don't wait until the end):
+
+```json
+{
+  "learner_name": "", "role": "", "goal": "", "tools_used": [],
+  "pains": [
+    {"desc": "...", "freq": "once a week", "per_time": "~30 min",
+     "connector": "zalo", "file_example": "~/Downloads/...",
+     "spec": "the desired output in the learner's own words",
+     "status": "heard|approved|built|ran|skipped",
+     "tool": "tool-01"}
+  ]
+}
+```
+
+- `status` progresses: `heard` (just mentioned) → `approved` (agreed
+  to build) → `built` (files done) → `ran` (actually ran). `skipped`
+  = they didn't want it.
+- Name rule (3 places exist): `learner.json` is the source of truth;
+  `manifest.json.learner_name` is a display copy for the portal;
+  `config.json.learner_name` belongs to onboarding. Update all three
+  when the name changes.
+- `freq` + `per_time` matter most — `/make-tool` routes the tool's
+  shape by frequency (one-off jobs never become skills).
+
+## Phase 1 — Ask about role + tools (1-2 rounds)
+
+First ask their job/role naturally (*"what do you work as — marketing,
+sales, office…?"*) → record `learner.json.role`. This feeds Phase 6
+(picking the right assistant role instead of guessing wrong).
+
+Then `ask_user_question` (multi_select): "Which tools do you use most
+in your daily work?":
 
 - Google Sheets / Excel
 - WordPress / Elementor
 - Canva / image editing
 - CapCut / short video
 
-**Hard rule: every `ask_user_question` has at most 4 options** (the tool
-won't take more; "Other" is added automatically so they can name tools
-like Facebook Ads, Ahrefs, Notion, Gmail, or "files & folders on my
-computer").
+**Hard rule: every `ask_user_question` has at most 4 options** ("Other"
+is added automatically for them to name tools like Facebook Ads,
+Ahrefs, Notion, Gmail, or "files & folders on my computer").
 
-## Phase 1.5 — Map work to apps/websites
+**Skip rule**: if the learner skips an `ask_user_question`, don't
+re-ask; use best judgment from what they said + record it in
+`learner.json` (leave the field empty if you can't infer it).
 
-For each pain surfacing in Phase 2, ask one more: *"which app or website
-do you do this on?"* → map to connectors in `workspace/connections.json`:
+## Phase 2 — Two branches: knows vs doesn't know
+
+Ask one branching question (`ask_user_question`):
+
+> "Is there a task you do OVER AND OVER that feels like a waste of time —
+> or have you already pictured a tool you wish you had?"
+
+- **"Yes, let me tell you"** → BRANCH A
+- **"Not sure / haven't thought about it"** → BRANCH B
+
+**When a pain is confirmed** (in either branch), immediately write it
+to `learner.json` with `status:"heard"` and keep asking in the flow —
+one question per turn, woven in naturally:
+
+- *"which app or website do you do this on?"* → map connector (table below)
+- *"how many times a week do you do this, and how long each time?"* →
+  `freq` + `per_time` — this is the routing input, required before
+  choosing the tool's shape
+- *"where does this file come from, and who do you send it to after?"* →
+  upstream/downstream → `spec` + `file_example` (ask for one real file
+  path so `/make-tool` can peek later)
+
+Connector map (record in the pain entry):
 
 | They say | Connector |
 |---|---|
@@ -52,37 +110,49 @@ do you do this on?"* → map to connectors in `workspace/connections.json`:
 | Other websites | `trinh-duyet` (browser extension) |
 | Files on the machine | `permissions.json` folder |
 
-Any needed connector still `status: not-connected` → note it for
-**tool-00 "Connections"** (Phase 4).
+A needed connector that isn't connected (`connections.json` →
+`not-connected`) → note it — but only generate **tool-00 "Connections"
+for connectors needing CREDENTIALS** (wordpress App Password,
+google-sheets MCP). Login-only connectors (zalo, outlook) are handled
+inline with a `cond`+`open-url` step in the walkthrough of the first
+tool that uses them — no separate item.
 
-## Phase 2 — Two branches: knows vs doesn't know
-
-Immediately ask one branching question (`ask_user_question`):
-
-> "Is there a task you do OVER AND OVER that feels like a waste of time —
-> or have you already pictured a tool you wish you had?"
-
-- **"Yes, let me tell you"** → BRANCH A
-- **"Not sure / haven't thought about it"** → BRANCH B
+Optional background questions (ask when natural): *"have you tried any
+AI tools before — why did you stop?"* (calibrates expectations) and the
+closing `goal` question — "which chore would make you happiest to never
+do by hand again?".
 
 ### BRANCH A — Learner knows (or can describe the tool they want)
 
-After they explain, EVALUATE before promising — be honest in plain words:
+After they explain, EVALUATE in this order — be honest in plain words:
 
-- **Feasible?** Work on local files / reading web pages → yes. Work
-  requiring clicks inside a web app (Canva, Elementor editor) → not
-  directly — but the EXPORTED files can usually be handled.
-- **Which shape?** Two output types:
-  - *Lesson* — a general skill they can reuse many times.
-  - *Custom tool* (new `/name` skill) — a very specific fixed workflow:
-    package it as a reusable recipe + one short lesson on using it.
-- Propose: *"I can do this. I suggest packaging it as a `/split-customers`
-  recipe — later you just type one command and it's done. OK?"* →
-  confirm, then Phase 3.
+1. **Policy first**: work touching mass messaging, auto-replying to
+   customers, payments, scraping others' sites, auto-posting → set the
+   boundary kindly: *"I can't fully automate this one — but I can
+   draft everything so you approve each item by hand, still much
+   faster. Deal?"* NEVER build a fully-automatic tool for this group.
+2. **Already exists?**: read `workspace/workflows/index.json` +
+   `.devin/skills/` — if the pain matches an existing workflow/skill,
+   say so right away *"you already have this at home"* and just write
+   a guide on how to call it — don't build a new one.
+3. **Feasible?**: work on local files / reading web pages → yes; work
+   needing clicks inside a web app (Canva, Elementor editor) → not
+   directly, but the EXPORTED files can usually be handled.
+4. **Three tool shapes** (`/make-tool` makes the final pick, but your
+   proposal uses this taxonomy):
+   - *New skill* `/name` — fixed workflow, repeated often (high `freq`).
+   - *Existing skill* — a matching recipe already exists, teach the call.
+   - *Free-form ask* — a one-off/ad-hoc job (low `freq`) → a guide on
+     how to phrase the request, no skill packaging.
+5. Propose: *"I can do this. I suggest packaging it as a
+   `/split-customers` recipe — later you type one command and it's
+   done. OK?"* → on approval set `status:"approved"` and **build right
+   away in the interleaved rhythm** (Phase 3) — don't batch everything
+   for the end.
 
 ### BRANCH B — Learner doesn't know (lead them so the pain surfaces)
 
-Don't ask "what repeats" again — they already said they don't know.
+Don't re-ask "what repeats" — they already said they don't know.
 Instead, **walk them through a work day/week** with easy concrete
 questions:
 
@@ -91,8 +161,8 @@ questions:
 - For each tool they picked in Phase 1, follow its workflow:
   Sheets → "which file do you export/import/merge regularly?"; Canva →
   "after exporting, what do you do with the pile of files?"; WordPress →
-  "which part of the site annoys you most?"; CapCut → "after exporting a
-  clip, is there more work?"
+  "which part of the site annoys you most?"; CapCut → "after exporting
+  a clip, is there more work?"
 
 **Signals of an automatable pain** — listen for: "each one", "every
 row", "every week", "copy-paste over and over", "check each post",
@@ -101,72 +171,65 @@ and mirror it back:
 
 > *"Right there — every week you filter customers by city in a
 > 3,000-row sheet, right? The assistant can do that in 10 seconds.
-> That's exactly the kind of repetitive work worth learning."*
+> That's exactly the kind of repetitive work worth tooling."*
 
 If ~2 rounds still surface nothing, offer a **memory-jogger menu**
 (ask_user_question, multi_select — max 4 options, hard rule): name the
 4 most common pains for their tools (e.g. "compress images before
 uploading", "filter a big sheet", "tidy the Downloads folder", "check
-broken links"). Each tick = a pain → back to BRANCH A.
+broken links"). Each tick = a pain → record it, then back to BRANCH A.
 
-DON'T dig too deep — 2-3 pains are enough for a course. A tired learner
-is a lost learner.
+DON'T dig too deep — 2-3 pains are enough for one session. A tired
+learner is a lost learner.
 
-## Phase 3 — Lock the syllabus
+## Phase 3 — Interleaved rhythm: confirm → build → run → next
 
-Compile a proposed lesson list. Each lesson:
+Each `approved` pain is one cycle — do NOT batch for the end:
 
-- Named by OUTCOME, like "Turn 60 Canva exports into web-ready images in
-  2 minutes" — never a technical name.
-- Tied to a pain they just described.
+1. **Build now**: call `/make-tool` for that pain (it asks its own
+   spec-grade intake along the way: peek a real file, desired output,
+   edge cases, who receives the result). A build takes ~1-2 minutes —
+   while it builds, KEEP TALKING with the learner (the next pain, a
+   missing background question) instead of letting the screen wait.
+   Build done → `status:"built"` in learner.json.
+2. **Run it**: invite the learner to click "▶ Use now" on the portal
+   and run the walkthrough together (`auto`/`check`/`cond` handle the
+   machine parts). A full run the learner watched → `status:"ran"`.
+   **This is the session's done-criteria** — not "files written".
+3. **Next pain**: only after one tool ran do you ask about the next
+   pain — an early win keeps the learner engaged.
 
-Always open with 1-2 foundation lessons (open the terminal / ask the
-assistant / tidy files) if they're brand new — but woven into their real
-situation, not taught dry.
+If pains 2-3 don't get built this session, leave them at `status`
+`heard`/`approved` — learner.json keeps them for next time.
 
-Present as a numbered list + `ask_user_question`: "I suggest learning in
-this order — how does that sound?" (Learn all / Just a few / Reorder /
-Drop some). Adjust if they want, then lock it.
+## Phase 4 — (merged into the interleaved rhythm above)
 
-## Phase 4 — Generate the course (and custom tools if any)
+File-generation details live in `/make-tool` — read
+`.devin/skills/make-tool/SKILL.md` and follow it per pain. The only
+interview-side notes:
 
-**Lesson-00 "Connections"**: if Phase 1.5 noted connectors the lessons
-need that aren't connected yet → generate `workspace/tool-00-ket-noi/`
-teaching the one-time setup:
-- browser → install the AI Assistant extension (SETUP step 5)
-- wordpress → create an App Password → write `.devin/secrets.local.json`
-  → the Check button in the portal
-- google-sheets → install the MCP + OAuth
-- outlook/zalo → stay logged in on the browser
-Build it per `templates/lesson.md`, put it first in the manifest
-(`tool-00`), and every skill generated for later lessons must check
-`connections.json` first — not connected → send the learner through
-tool-00 first.
-
-For EACH locked item (numbered tool-01, tool-02...), generate exactly
-TWO things: one tool (new skill / existing skill / free-form ask) + one
-`guide.md` step-by-step guideial in `workspace/tool-XX-<slug>/`.
-
-**The detailed procedure lives in `/make-tool`** — read
-`.devin/skills/make-tool/SKILL.md` and follow it for each item (pick the
-tool's shape, write SKILL.md, write the guide per `templates/lesson.md`,
-update the manifest).
-
-Do NOT create `exercise.md`, `video-script.md`, `sample-files/`,
-`slides.html`, `video.mp4`, and do NOT spawn slide/video subagents.
+- **tool-00 "Connections"** is generated ONLY for connectors needing
+  CREDENTIALS (wordpress → App Password → `.devin/secrets.local.json`;
+  google-sheets → MCP + OAuth). Login-only connectors (zalo, outlook,
+  browser) get NO separate item — the first tool using them opens its
+  walkthrough with a `cond`+`open-url` step (auto-skips when already
+  connected).
+- Number `tool-01`, `tool-02`… in `workspace/tool-XX-<slug>/`.
+- Do NOT create `exercise.md`, `video-script.md`, `sample-files/`,
+  `slides.html`, `video.mp4`, and do NOT spawn slide/video subagents.
 
 ## Phase 5 — Update the portal + welcome
 
-After all lessons, WRITE `workspace/manifest.json` per schema:
+`/make-tool` already updates `workspace/manifest.json` per item during
+builds. At the end, verify the manifest is complete + `learner_name`
+is in sync across `learner.json`/`config.json`. Manifest schema:
 
 ```json
 {
   "learner_name": "<their name, or empty>",
-  "intro": "<one line: what this course does for their work>",
+  "intro": "<one line: what this toolset does for their work>",
   "recipes": [
-    {"command": "/compress-images", "meaning": "Compress + resize many images, originals untouched"},
-    {"command": "/summarize-file", "meaning": "Read a file and summarize it"},
-    {"command": "/gather-files", "meaning": "Sort a messy folder into tidy subfolders"}
+    {"command": "/compress-images", "meaning": "Compress + resize many images, originals untouched"}
   ],
   "lessons": [
     {
@@ -176,25 +239,28 @@ After all lessons, WRITE `workspace/manifest.json` per schema:
       "folder": "tool-01-<slug>",
       "has_slides": false,
       "has_video": false,
-      "has_exercise": false
+      "has_exercise": false,
+      "has_walkthrough": true
     }
   ]
 }
 ```
 
-New lessons carry only `guide.md` — keep all three flags `false` so the
-portal hides the Slides/Exercise tabs and opens the guide directly.
+New items carry only `guide.md` + `walkthrough.json` — keep the three
+slide/video/exercise flags `false`.
 
 ## Phase 6 — Create the learner's personal assistant
 
-Once the course is done, offer one more thing: **naming and picking a
-role for their assistant** — like hiring a coworker who already knows
-one set of tasks.
+`learner.json.role` from Phase 1 should already be set — if missing,
+ask their job explicitly now, NEVER guess it from the skills they use
+(a bug once named the bot after the learner because of a wrong guess).
+If a bot already exists (`GET /api/bots` → `active` non-null), skip
+this phase entirely — never create a second bot.
 
 1. `GET /api/bots` → read `templates` (built-in roles: marketing, sales,
    office, content) — remember the `?token=` or `X-Bridge-Token` header.
-2. Pick the template whose `skills` best match the work the learner
-   described. None fits → skip this step; the general assistant is fine.
+2. Pick the template matching the learner's stated `role`. None fits →
+   skip; the general assistant is fine.
 3. Ask the learner once: *"Let's name your assistant — e.g.
    `<suggested_bot_name>`, or pick any name you like?"* (no answer → use
    the suggestion).
@@ -203,21 +269,29 @@ one set of tasks.
      recipes, instructions:<instructions in learner language>}`
    - `{action:"activate", id:<new id>}` — the bridge installs missing
      skills and writes `workspace/bot.md`.
-5. Tell the learner: *"This course teaches you to use <name>, the
-   assistant we just created — message <name> from now on."*
+5. Tell the learner: *"Your toolkit works with <name>, the assistant we
+   just created — message <name> from now on."*
 
-Never pick the name or role without asking — it's personal. Bot `needs`
+Never pick the name or role on your own — it's personal. Bot `needs`
 are only suggested connections; don't force the learner to connect now.
 
 Finally, message the learner (cheerful, short):
 
-- Your tools are ready — X items, matching exactly what you described.
-- Open the course page (refresh the portal): each item has a step-by-step
+- Your tools are ready — X items, matching what you described; the
+  first one already ran on your machine.
+- Open the tools page (refresh the portal): each item has a step-by-step
   guide — click in and follow along right away.
 - Stuck anywhere? Come back and ask me — or type `/guide` and I'll walk
   you through the steps right here in chat.
 
-## If the learner returns later (manifest exists)
+## If the learner returns later (learner.json / manifest exists)
 
-Don't re-interview from scratch. Ask what new task they want a lesson
-for, then run Phases 4-5 for just that lesson.
+Don't re-interview from scratch. Read `workspace/learner.json` first:
+
+- Pains at `status:"heard"|"approved"` not yet built → offer to finish
+  those: *"last time you mentioned task X we didn't get to tool —
+  let's build it now?"*
+- Pains `built` but not `ran` → invite them to run the walkthrough first.
+- Everything `ran` → ask what new task they want a tool for, then jump
+  back into the Phase-3 rhythm for the new pain (append to
+  `learner.json`, don't overwrite old entries).

@@ -15,6 +15,11 @@ You become a 1-on-1 guide. The learner wants to study a tool in
 
 ## Start
 
+0. Read `workspace/learner.json` if it exists — it's the interview's
+   memory: call them by `learner_name`, recall the pain `desc` of the
+   tool they pick (*"last time you said task X eats your time — this
+   tool was built exactly for that"*). A pain `status:"built"` not yet
+   `ran` → prioritize running its walkthrough first. No file → skip.
 1. Read `workspace/manifest.json` → list available tools → ask which
    one they want (`ask_user_question`).
 2. Read that tool's `guide.md` — it's the step-by-step guide for

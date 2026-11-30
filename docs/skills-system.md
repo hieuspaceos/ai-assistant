@@ -7,8 +7,8 @@ việc lặp lại. Không có skill agent vẫn làm được — có skill th�
 ## Vị trí và vòng đời
 
 ```
-.devin/skill-packs/vi/   20 skill tiếng Việt   (kho mẫu)
-.devin/skill-packs/en/   20 skill English      (kho mẫu)
+.devin/skill-packs/vi/   21 skill tiếng Việt   (kho mẫu)
+.devin/skill-packs/en/   21 skill English      (kho mẫu)
 .devin/skill-packs/recipes/<lang>.json   recipes sidebar theo ngôn ngữ
         │ onboarding (/api/setup) copy đúng pack theo config.language
         │        + ghi recipes vào manifest.json
