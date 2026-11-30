@@ -9,7 +9,7 @@ Quy ước checkbox: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong ·
 `plans/_done/` (nếu _done đã xoá thì xoá luôn folder — git giữ lịch sử)
 và xoá dòng khỏi file này.
 
-Cập nhật: 30-11. Còn 12 plan.
+Cập nhật: 30-11. Còn 13 plan.
 
 ---
 
@@ -17,10 +17,10 @@ Cập nhật: 30-11. Còn 12 plan.
 
 Vá consent + guard trước khi mọi tính năng khác đặt lên nó.
 
-- [~] **`261127-1830-consent-harden`** — vá 7 lỗ hổng xin-phép:
+- [x] **`261127-1830-consent-harden`** — vá 7 lỗ hổng xin-phép:
   injection qua nội dung, card hết hạn ngầm, thiếu nhật ký duyệt,
   `doctor.py` tự-chẩn-đoán. Thứ tự phase: **01 → 07 → 04 → 06 → 02 →
-  05** (ph-03 để sang Đợt 2).
+  05** (xong hết; ph-03 sang Đợt 2 — folder plan giữ lại vì vậy).
 
 ## Đợt 2 — Tính năng trên nền an toàn (thứ tự phụ thuộc)
 
@@ -51,6 +51,9 @@ Vá consent + guard trước khi mọi tính năng khác đặt lên nó.
   cần VPS + sửa bridge-token/chat.html.
 - [ ] **`261120-1905-keep-moat` ph-02/03** — skill bank hai chiều +
   registry (sau consent-learns 04 để gán `origin`).
+- [ ] **`261130-1125-tool-reviewer`** — evaluator độc lập chấm skill
+  do tao-cong-cu sinh: rubric → reviewer agent → calibrate. Bổ sung
+  trust-harness ph-02 (đó là verify deterministic), không đè.
 
 ## Chờ owner / chờ điều kiện
 

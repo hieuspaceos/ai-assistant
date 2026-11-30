@@ -40,3 +40,19 @@ từ config mới làm runtime cũ crash. Ba nâng cấp từ
 - `{"path": "home", "access": "read"}` + deny `.env` → đọc được
   `~/foo` nhưng không đọc được `~/.env`.
 - Round-trip: file cũ (schema hiện tại) load nguyên vẹn.
+
+## Kết quả (xong — commit 36064d3)
+
+- `path_guard.py`: `resolve_special_path` (token + prefix),
+  `load_perm_entries` trả `(entries, unknown)` — access/field lạ
+  warn-một-lần không crash; `perm_denied` so MỘT chiều (grant folder
+  cha vẫn được, deny carve ở enforcement).
+- `gen-sandbox.py`: deny entry → `(deny file-read* file-write*
+  (subpath ...))`; đáy: `.env*` regex deny r+w, `brain.json`
+  deny-read, `.git` deny r+w.
+- Bridge py+ps1: deny check trong POST /api/permissions (request-time
+  + re-check lúc apply — Windows không có Seatbelt nên đây là lớp
+  duy nhất), check-path ẩn denied path, GET trả key `unknown`.
+- `workspace/permissions.json`: `version: 1` + description ghi
+  schema deny/special-path/forward-compat.
+- Test: `tests/test-permissions-schema.py` PASS (30 check).
