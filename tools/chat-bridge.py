@@ -232,6 +232,8 @@ LOG_MAX_BYTES = 1024 * 1024   # mỗi .logs/*.log giữ tối đa 1MB
 # nút, gõ "đồng ý", hết hạn, hộp thoại native — ghi một dòng TRƯỚC khi
 # quyết định forward. Append-only: đủ để trả lời "ai đã duyệt cái này".
 CONSENT_FP = os.path.join(os.path.abspath(CWD), ".logs", "consents.jsonl")
+STANDING_FP = os.path.join(os.path.abspath(CWD),
+                           "workspace", "standing.json")
 _consent_lock = threading.Lock()
 
 def _audit_consent(rid, action, summary, who, at, result, bind=None):
@@ -1277,6 +1279,44 @@ class Acp:
                 except Exception:
                     pass
                 return
+            # Standing approvals (consent-learns ph-02): rule học viên
+            # tick "đừng hỏi" — chỉ khi org rule KHÔNG chạm (luật công
+            # ty thắng standing tuyệt đối: org deny/ask đều bỏ qua
+            # standing). Precedence: org → standing → task_grants →
+            # exec-allowlist → card.
+            tsrc = str(tc.get("source") or p.get("source") or "user")
+            if not org_hit and tsrc == "user":
+                sbind = _perm_bind(tc, title)
+                srule, srules = _standing_match(
+                    sbind, str(tc.get("kind") or ""))
+                if srule is not None:
+                    srule["use_count"] = int(srule.get("use_count") or 0) + 1
+                    try:
+                        save_json(STANDING_FP, srules)
+                    except OSError:
+                        pass
+                    pick = _pick_allow(opts)
+                    broadcast({"t": "perm:auto", "title": title,
+                               "pattern": "standing:" +
+                                          str(srule.get("site") or "?")})
+                    _audit_consent(m["id"], "perm", title, "standing",
+                                   None,
+                                   "allow:" + str(pick) if pick is not None
+                                   else "standing-no-opt", sbind)
+                    try:
+                        if pick is not None:
+                            self.send({"jsonrpc": "2.0", "id": m["id"],
+                                       "result": {"outcome": {
+                                           "outcome": "selected",
+                                           "optionId": pick}}})
+                        else:
+                            self.send({"jsonrpc": "2.0", "id": m["id"],
+                                       "error": {"code": -32602,
+                                                 "message": "không có "
+                                                 "option duyệt"}})
+                    except Exception:
+                        pass
+                    return
             # exec allowlist (content-guard ph-3): lệnh khớp glob trong
             # .devin/exec-allowlist.json → auto-duyệt, KHÔNG hiện card.
             # Đây là ask=on-miss của GoClaw: giảm consent fatigue khi
@@ -1325,6 +1365,7 @@ class Acp:
                         "options": {o["optionId"] for o in opts},
                         "opts": opts, "title": title,
                         "bind": _perm_bind(tc, title),
+                        "kind": str(tc.get("kind") or "")[:60],
                         "native": NATIVE_GATE, "proc": None,
                         "ts": time.time()}
             if dup or native_full:
@@ -1428,6 +1469,79 @@ def save_json(fp, obj):
 # (enforcement point phải kiểm cùng một list, không nhân bản).
 
 _perm_unknown_warned = [False]
+
+
+def _standing_rules():
+    """workspace/standing.json — rule user sở hữu (consent-learns
+    ph-02): 'đừng hỏi lần sau' → list [{site, action, cap, note,
+    bind, created, use_count}]. File hỏng → [] (không auto-pass)."""
+    try:
+        r = json.load(open(STANDING_FP, encoding="utf-8-sig"))
+        return [x for x in r if isinstance(x, dict)][:100]
+    except Exception:
+        return []
+
+_MONEY_RE = re.compile(r"(\d[\d.,]*)\s*(triệu|tr|nghìn|k|đ|vnd|vnđ|\$|usd)?",
+                       re.I)
+
+def _money_lines(text):
+    """Rút mệnh giá tiền trong text → list số nghìn-đồng thô (k/nghìn
+    ×1, triệu ×1000). Không rút được → [] → cap không verify được."""
+    out = []
+    for m in _MONEY_RE.finditer(str(text)):
+        try:
+            v = float(m.group(1).replace(".", "").replace(",", "."))
+        except ValueError:
+            continue
+        if (m.group(2) or "").lower() in ("triệu", "tr"):
+            v *= 1000
+        out.append(v)
+    return out
+
+def _standing_match(bind, kind):
+    """Auto-pass chỉ khi rule khớp ĐỦ: cùng site(host) + cùng action
+    (kind) + cùng value_hash (content giống hệt lần đã duyệt) + mọi
+    money-line ≤ cap. Không có cap → vẫn khớp (hash đã siết content);
+    có cap mà không rút được money-line → KHÔNG khớp, hỏi lại.
+    Trả (rule, rules) — rules cùng object để caller mutate + save."""
+    if not bind:
+        return None, None
+    rules = _standing_rules()
+    for r in rules:
+        if str(r.get("site") or "") != str(bind.get("host") or ""):
+            continue
+        if str(r.get("action") or "") != str(kind or ""):
+            continue
+        rb = r.get("bind") or {}
+        if str(rb.get("value_hash") or "") != \
+                str(bind.get("value_hash") or ""):
+            continue
+        if r.get("cap") is not None:
+            lines = _money_lines(bind.get("target") or "")
+            try:
+                cap = float(r["cap"])
+            except (TypeError, ValueError):
+                continue
+            if not lines or any(v > cap for v in lines):
+                continue
+        return r, rules
+    return None, rules
+
+def _standing_add(rec):
+    """Tick 'đừng hỏi lần sau' khi duyệt → ghi rule bind của lần đó.
+    Chỉ ghi khi có bind — rule không bind được là auto-pass mù."""
+    bind = rec.get("bind") or {}
+    if not str(bind.get("value_hash") or ""):
+        return
+    rules = _standing_rules()
+    ml = _money_lines(rec.get("title") or "")
+    rules.append({
+        "site": str(bind.get("host") or ""),
+        "action": str(rec.get("kind") or ""),
+        "cap": max(ml) if ml else None,
+        "note": ("đừng hỏi: " + str(rec.get("title") or ""))[:80],
+        "bind": bind, "created": int(time.time()), "use_count": 0})
+    save_json(STANDING_FP, rules[-100:])
 
 def _perm_entries():
     """permissions.json forward-compat (ph-05): entry có access/field lạ
@@ -1860,6 +1974,7 @@ class Handler(BaseHTTPRequestHandler):
         "/api/brain":         "_g_brain",
         "/api/poll":          "_g_poll",
         "/api/permissions":   "_g_permissions",
+        "/api/standing":      "_g_standing",
         "/api/connections":   "_g_connections",
         "/api/config":        "_g_config",
         "/api/check-path":    "_g_check_path",
@@ -1881,6 +1996,7 @@ class Handler(BaseHTTPRequestHandler):
         "/api/permissions":   "_h_permissions",
         "/api/remove-permission":"_h_remove_permission",
         "/api/fs-op":         "_h_fs_op",
+        "/api/standing":      "_h_standing_delete",
         "/api/connections":   "_h_connections",
         "/api/remove-connection":"_h_remove_connection",
         "/api/secrets":       "_h_secrets",
@@ -2356,6 +2472,30 @@ class Handler(BaseHTTPRequestHandler):
                     pass
         self._json({"ok": True, "config": cfg})
 
+    def _g_standing(self):
+        self._json({"rules": _standing_rules()})
+
+    def _h_standing_delete(self, data):
+        # xoá rule "đừng hỏi lần sau" — theo index (portal) hoặc
+        # site+action. Xoá quyền tự-làm = giảm quyền → không cần card.
+        rules = _standing_rules()
+        idx = data.get("index")
+        if isinstance(idx, int) and 0 <= idx < len(rules):
+            gone = rules.pop(idx)
+        else:
+            site = str(data.get("site") or "")
+            act = str(data.get("action") or "")
+            gone = [r for r in rules
+                    if str(r.get("site") or "") == site
+                    and str(r.get("action") or "") == act]
+            rules = [r for r in rules
+                     if not (str(r.get("site") or "") == site
+                             and str(r.get("action") or "") == act)]
+            if not gone:
+                self._json({"err": "không thấy rule"}, 404); return
+        save_json(STANDING_FP, rules)
+        self._json({"ok": True, "left": len(rules)})
+
     def _g_count_glob(self):
         # verify engine của workflow hỏi "folder này có bao nhiêu file
         # khớp pattern" — trả SỐ, không trả tên (danh sách file = lộ
@@ -2680,6 +2820,8 @@ class Handler(BaseHTTPRequestHandler):
         _audit_consent(rid, "perm", rec.get("title") or "", "button",
                        rec.get("ts"), "deny" if oid == "__cancel__"
                        else "allow:" + str(oid), rec.get("bind"))
+        if oid != "__cancel__" and data.get("remember"):
+            _standing_add(rec)
         try:
             if acp and not acp.dead:
                 acp.send(payload)

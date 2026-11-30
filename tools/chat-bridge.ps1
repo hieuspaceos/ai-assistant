@@ -252,6 +252,76 @@ function Write-ConsentAudit($rid, $action, $summary, $who, $at, $result, $bind) 
     } catch {}   # audit hỏng không được giết consent flow
 }
 
+# Standing approvals (parity consent-learns ph-02): "lần sau đừng hỏi"
+# → workspace/standing.json [{site, action, cap, note, bind, created,
+# use_count}]. Auto-pass chỉ khi KHỚP ĐỦ site+action+value_hash+cap.
+$StandingFp = Join-Path $WorkDir "workspace\standing.json"
+function Get-StandingRules {
+    try {
+        $r = Get-Content $StandingFp -Raw -Encoding UTF8 | ConvertFrom-Json
+        return @(@($r) | Where-Object { $null -ne $_ } | Select-Object -First 100)
+    } catch { return @() }
+}
+function Save-StandingRules($rules) {
+    $rules = @($rules | Select-Object -Last 100)
+    if ($rules.Count -eq 0) { Set-Content $StandingFp "[]" -Encoding UTF8; return }
+    ConvertTo-Json -InputObject (, $rules) -Depth 6 |
+        Set-Content $StandingFp -Encoding UTF8
+}
+$script:MoneyRe = [regex]'(\d[\d.,]*)\s*(triệu|tr|nghìn|k|đ|vnd|vnđ|\$|usd)?'
+function Get-MoneyLines($text) {
+    # parity _money_lines py — mệnh giá trong text → nghìn-đồng thô
+    $out = @()
+    foreach ($m in $script:MoneyRe.Matches("$text")) {
+        $raw = $m.Groups[1].Value -replace '\.', '' -replace ',', '.'
+        $v = 0.0
+        if (-not [double]::TryParse($raw, [Globalization.NumberStyles]::Float,
+                [Globalization.CultureInfo]::InvariantCulture, [ref]$v)) { continue }
+        $u = "$($m.Groups[2].Value)".ToLower()
+        if ($u -eq 'triệu' -or $u -eq 'tr') { $v *= 1000 }
+        $out += $v
+    }
+    return $out
+}
+function Test-StandingMatch($rules, $bind, $kind) {
+    # parity _standing_match py — trả rule khớp đủ hoặc $null
+    if (-not $bind) { return $null }
+    foreach ($r in $rules) {
+        if ([string]$r.site -ne [string]$bind.host) { continue }
+        if ([string]$r.action -ne [string]$kind) { continue }
+        $rb = $r.bind
+        if (-not $rb -or [string]$rb.value_hash -ne [string]$bind.value_hash) { continue }
+        if ($null -ne $r.cap -and "$($r.cap)" -ne "") {
+            $cap = 0.0
+            if (-not [double]::TryParse("$($r.cap)",
+                    [Globalization.NumberStyles]::Float,
+                    [Globalization.CultureInfo]::InvariantCulture,
+                    [ref]$cap)) { continue }
+            $lines = @(Get-MoneyLines $bind.target)
+            if (-not $lines.Count -or ($lines | Where-Object { $_ -gt $cap })) { continue }
+        }
+        return $r
+    }
+    return $null
+}
+function Add-StandingRule($rec) {
+    # parity _standing_add py — tick "đừng hỏi" + duyệt → ghi rule kèm
+    # bind của lần đó; thiếu value_hash thì bỏ (auto-pass mù cấm).
+    $bind = $rec.bind
+    if (-not $bind -or -not [string]$bind.value_hash) { return }
+    $rules = @(Get-StandingRules)
+    $ml = @(Get-MoneyLines $rec.title)
+    $cap = $null
+    if ($ml.Count) { $cap = ($ml | Measure-Object -Maximum).Maximum }
+    $note = "đừng hỏi: " + [string]$rec.title
+    if ($note.Length -gt 80) { $note = $note.Substring(0, 80) }
+    $rules += [ordered]@{
+        site = [string]$bind.host; action = [string]$rec.kind; cap = $cap
+        note = $note; bind = $bind
+        created = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds(); use_count = 0 }
+    Save-StandingRules $rules
+}
+
 # Typed-yes (parity _fold_yes/_TYPED_YES bên .py — consent-harden ph-06):
 # "đồng ý"/"gửi đi" gõ trong chat tính như bấm nút — CHỈ khi đúng MỘT
 # card đang mở còn hạn. "ok"/"ừ"/emoji KHÔNG BAO GIỜ tính.
@@ -962,6 +1032,42 @@ function Drain-Queue {
                                    $orgHit.why.Substring(0, [Math]::Min(160, $orgHit.why.Length)) } }) } catch {}
                 continue
             }
+            # Standing approvals (parity .py — consent-learns ph-02):
+            # org rule thắng tuyệt đối + chỉ task.source==user +
+            # bind khớp đủ → auto-pass không card, audit via=standing.
+            if (-not $orgHit) {
+                $tsrc = if ($tc.source) { [string]$tc.source } `
+                        elseif ($m.params.source) { [string]$m.params.source } `
+                        else { "user" }
+                if ($tsrc -eq "user") {
+                    $sbind = Get-PermBind $tc $ttl
+                    $srules = @(Get-StandingRules)
+                    $srule = Test-StandingMatch $srules $sbind ([string]$tc.kind)
+                    if ($null -ne $srule) {
+                        $srule.use_count = [int]$srule.use_count + 1
+                        try { Save-StandingRules $srules } catch {}
+                        $spick = $null
+                        foreach ($o in $opts) {
+                            if ([string]$o.kind -match '^(?i)allow') { $spick = $o.optionId; break }
+                        }
+                        if ($null -eq $spick -and $opts.Count) { $spick = $opts[0].optionId }
+                        Push-Event ([ordered]@{ t = "perm:auto"; title = $ttl
+                            pattern = ("standing:" + $(if ($srule.site) { $srule.site } else { "?" })) })
+                        Write-ConsentAudit $m.id "perm" $ttl "standing" 0 `
+                            $(if ($null -ne $spick) { "allow:$spick" } else { "standing-no-opt" }) $sbind
+                        try {
+                            if ($null -ne $spick) {
+                                Send-Acp ([ordered]@{ jsonrpc = "2.0"; id = $m.id
+                                    result = @{ outcome = @{ outcome = "selected"; optionId = $spick } } })
+                            } else {
+                                Send-Acp ([ordered]@{ jsonrpc = "2.0"; id = $m.id
+                                    error = @{ code = -32602; message = "không có option duyệt" } })
+                            }
+                        } catch {}
+                        continue
+                    }
+                }
+            }
             # exec allowlist (parity content_guard): lệnh khớp glob trong
             # .devin/exec-allowlist.json → auto-duyệt không card. Denylist
             # metachar lọc pattern độc (file bị sửa tay). Rule "ask" thì
@@ -1018,6 +1124,7 @@ function Drain-Queue {
                 opts = $opts
                 title = $ttl
                 bind = (Get-PermBind $tc $ttl)
+                kind = [string]$tc.kind
                 ts = $permTs
             }
             $evPerm = [ordered]@{
@@ -2054,6 +2161,33 @@ try {
                     }
                 }
             }
+            elseif ($ctx.Request.HttpMethod -eq "GET" -and $path -eq "/api/standing") {
+                # parity _g_standing — portal Cài đặt xem rule "đừng hỏi"
+                Send-Json $ctx @{ rules = @(Get-StandingRules) }
+            }
+            elseif ($ctx.Request.HttpMethod -eq "POST" -and $path -eq "/api/standing") {
+                # parity _h_standing_delete — xoá theo index hoặc
+                # site+action; xoá quyền tự-làm = giảm quyền, không card.
+                $rules = @(Get-StandingRules)
+                $gone = @()
+                if ($null -ne $body.index -and "$($body.index)" -match '^\d+$' -and
+                    [int]$body.index -lt $rules.Count) {
+                    $gone = @($rules[[int]$body.index])
+                    $rules = @($rules | Where-Object { $_ -ne $rules[[int]$body.index] })
+                } else {
+                    $site = [string]$body.site; $act = [string]$body.action
+                    $gone = @($rules | Where-Object {
+                        [string]$_.site -eq $site -and [string]$_.action -eq $act })
+                    $rules = @($rules | Where-Object {
+                        -not ([string]$_.site -eq $site -and [string]$_.action -eq $act) })
+                }
+                if (-not $gone.Count) {
+                    Send-Json $ctx @{ err = "không thấy rule" } 404
+                } else {
+                    Save-StandingRules $rules
+                    Send-Json $ctx @{ ok = $true; left = $rules.Count }
+                }
+            }
             elseif ($ctx.Request.HttpMethod -eq "GET" -and $path -eq "/api/skills") {
                 # Slash-menu trong chat — parity _g_skills: tên folder
                 # skill + mô tả ngắn từ frontmatter SKILL.md.
@@ -2410,6 +2544,9 @@ try {
                     $script:PermPending.Remove($key)     # one-shot, không replay
                     Write-ConsentAudit $key "perm" $rec.title "button" $rec.ts `
                         ($(if ($body.optionId -eq "__cancel__") { "deny" } else { "allow:" + [string]$body.optionId })) $rec.bind
+                    if ($body.optionId -ne "__cancel__" -and $body.remember) {
+                        Add-StandingRule $rec
+                    }
                     if ($body.optionId -eq "__cancel__") {
                         # học viên từ chối / card không có nút nào → báo cancel cho agent
                         $payload = [ordered]@{

@@ -45,6 +45,12 @@ const I18N = {
     appsTitle: 'Kết nối ứng dụng',
     appsHint: 'Chấm xanh = trợ lý dùng được ngay · Chấm xám = cần thêm một bước nhỏ — cứ hỏi trợ lý trong chat, nó dẫn từng bước.',
     foldersTitle: 'Folder trợ lý được đọc',
+    standingTitle: 'Things the assistant may do alone',
+    standingHint: 'Tasks you ticked "don\'t ask again" — done without asking. Remove to be asked again.',
+    standingEmpty: 'None yet — tick "don\'t ask again" when a permission card shows.',
+    standingTitle: 'Việc trợ lý được tự làm',
+    standingHint: 'Những việc bạn đã tick "lần sau đừng hỏi" — trợ lý làm luôn không hỏi lại. Xoá để trợ lý hỏi lại như cũ.',
+    standingEmpty: 'Chưa có việc nào — tick "lần sau đừng hỏi" khi thẻ xin phép hiện lên.',
     foldersHint: 'Trợ lý chỉ được mở các ngăn trong danh sách này (giống cho phép người giúp việc mở ngăn tủ nào). Thêm folder ở đây, hoặc đồng ý khi trợ lý xin trong chat.',
     folderPh: 'dán đường dẫn folder…',
     readOnly: 'chỉ đọc', readWrite: 'đọc + sửa',
@@ -1002,6 +1008,7 @@ checkForUpdate();
 const settingsOverlay = $('#settings-overlay');
 
 $('#settings-btn').onclick = async () => {
+  renderStanding();
   settingsOverlay.hidden = false;
   renderBrain();
   renderConnCode();
@@ -1278,6 +1285,34 @@ async function renderFolders() {
   } catch { /* bridge chưa chạy */ }
 }
 
+async function renderStanding() {
+  // standing.json rules (consent-learns ph-02) — xem/xoá quyền tự-làm
+  try {
+    const d = await (await bfetch(BRIDGE_URL + '/api/standing')).json();
+    const rules = d.rules || [];
+    const box = $('#standing-list');
+    box.innerHTML = rules.length ? '' :
+      '<p class="settings-hint">' + escapeHtml(t('standingEmpty')) + '</p>';
+    rules.forEach((r, i) => {
+      const row = document.createElement('div');
+      row.className = 'folder-row';
+      row.innerHTML =
+        `<span class="folder-path" title="${escapeHtml(r.note || '')}">` +
+        `${escapeHtml((r.bind && r.bind.target) || r.note || '?')}</span>` +
+        `<span class="folder-lv">${escapeHtml(r.site || '')}</span>` +
+        `<button class="folder-del" title="×">×</button>`;
+      row.querySelector('.folder-del').onclick = async () => {
+        await bfetch(BRIDGE_URL + '/api/standing', {
+          method: 'POST',
+          body: JSON.stringify({ index: i })
+        }).catch(() => null);
+        renderStanding();
+      };
+      box.appendChild(row);
+    });
+  } catch { /* bridge chưa chạy */ }
+}
+
 $('#folder-add-btn').onclick = () => {
   $('#folder-add').hidden = false;
   $('#folder-add-btn').hidden = true;
@@ -1300,7 +1335,7 @@ $('#folder-save').onclick = async () => {
 
 // chỉ làm mới khi panel cài đặt đang mở — sidebar không còn hiển thị 2 mục này
 setInterval(() => {
-  if (!settingsOverlay.hidden) { renderApps(); renderFolders(); }
+  if (!settingsOverlay.hidden) { renderApps(); renderFolders(); renderStanding(); }
 }, 15000);
 
 /* ---- Trợ lý theo nghề (bots) — chip trên header + gallery tạo mới ---- */
