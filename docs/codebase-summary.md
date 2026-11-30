@@ -66,6 +66,7 @@ Bản đồ file theo vai trò. Inventory thật: `git ls-files`.
 | `test-habit.py` | ph-05: `/api/habit/save` sanitize (không text), `/api/habit/fail`×3 → retired walkthrough+manifest |
 | `test-fs-op.py` | `/api/fs-op`: vùng ghi `perm_allows_write`, delete→.trash, tool whitelist + denylist argv |
 | `test-consent-chain.py` | harness-lessons ph-04: hash-chain `seq`+`prev` trong consents.jsonl, `audit_verify` tamper/truncate/legacy, head file, ps1 static parity |
+| `test-checkpoint.py` | trust-harness ph-01: checkpoint begin/end/diff, undo (sửa→bản cũ, tạo→.trash, xoá→trả lại, 2 lần→409, prune→404), hardlink incremental, prune 20, perf |
 | `test-plan-status.py` | harness-lessons ph-02: `plans/status.json` parse + enum + folder tồn tại, `--check` bắt lệch INDEX trên bản copy |
 | `test-permissions-schema.py` | permissions.json: deny entries, special-path tokens, forward-compat unknown |
 | `test-skill-lint.py` | `tools/skill_lint.py` — lint SKILL.md (strict mới / advisory shipped) |
@@ -173,7 +174,7 @@ prompt-optional + wait-run lặp gánh lượt hỏi lẻ giữa run.
 | `tool-XX-<slug>/` | Một công cụ: walkthrough.json + guide.md — công cụ sinh trước đợt rework có thể kèm slides.html/video.mp4/exercise.md |
 | `standing.json` | Standing rules "đừng hỏi lần sau" `[{site, action, cap, note, bind, created, use_count}]` — auto-pass khớp đủ bind+cap, chỉ `source=="user"` |
 | `.turn-state.json` | `{state: running|done, run_id, ts}` — lượt cuối còn running khi bridge chết → restart báo `interrupted` |
-| `.trash/` | Đích của mọi thao tác "xoá" (lesson qua `/api/delete-lesson`, fs-op `delete`) — hoàn tác được |
+| `.trash/` | Đích của mọi thao tác "xoá" (lesson qua `/api/delete-lesson`, fs-op `delete`) — hoàn tác được. `checkpoints/<turn>/` = snapshot vùng-ghi đầu lượt (hardlink file không đổi, giữ 20 gần nhất, cap 2GB) cho nút Hoàn tác; `undo-<ts>/` = file tạo-mới bị hoàn tác |
 | `tasks/<slug>/` | Sổ việc kéo-dài nhiều session (convention AGENTS.md mục 7): `task.json` `[{step,done}]` chỉ-tick-sau-verify + `progress.txt` + `run.md` (cách resume); xong → `tasks/_done/` |
 | `clone-work/<site>/` | Số liệu đo mỗi site clone: ref-dom, ref-styles, ref-css/, ref-assets, ref-shot-*, ref-states.md, tokens.md |
 | `trang-*.html` | File clone thành phẩm (mở trong clone-view hoặc trực tiếp) |

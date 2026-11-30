@@ -31,8 +31,9 @@ Vá consent + guard trước khi mọi tính năng khác đặt lên nó.
 - [~] **`261127-1830-consent-harden` ph-03** — mo-web đếm vòng lặp +
   rewrite prose. **Code xong (ba369b8) — GATE còn mở: chạy lại
   e2e-personal mục D trên browser thật + extension.**
-- [ ] **`261127-1130-trust-harness`** — hoàn-tác (checkpoint),
-  doc-zalo selftest (ph-03). **ph-01, 03** ở đây; ph-02/04 sang Đợt 3.
+- [~] **`261127-1130-trust-harness`** — hoàn-tác (checkpoint),
+  doc-zalo selftest (ph-03). **ph-01 xong** (checkpoint+undo,
+  `test-checkpoint`); ph-03 ở đây; ph-02/04 sang Đợt 3.
 
 ## Đợt 3 — Song song / độc lập (làm khi rảnh, thứ tự tuỳ ý)
 

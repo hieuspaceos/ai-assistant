@@ -86,6 +86,18 @@ body.has-modebar { padding-bottom: 52px; }
 }
 .perm button.primary:hover { background: var(--color-accent-deep); }
 
+/* chip Hoàn tác — trust-harness ph-01 */
+.ckpt { align-self: flex-start; font-size: var(--text-xs); color: var(--color-muted); display: flex; gap: var(--space-xs); align-items: center; }
+.ckpt button {
+  border: 0; background: none; color: var(--color-accent-deep);
+  padding: 2px var(--space-sm); border-radius: var(--radius-pill); cursor: pointer;
+  font-size: var(--text-xs); font-weight: 500; font-family: var(--font-display);
+  box-shadow: inset 0 0 0 1.5px var(--color-rule-2);
+}
+.ckpt button:hover:not(:disabled) { box-shadow: inset 0 0 0 1.5px var(--color-accent); }
+.ckpt button:disabled { opacity: .55; cursor: default; }
+.ckpt.done { color: var(--color-success, #2e7d32); }
+
 .hint-chips { display: flex; gap: var(--space-xs); padding: 0 var(--space-md) var(--space-xs); flex-wrap: wrap; }
 .hint-chips button {
   border: 0; color: var(--color-accent-deep);
@@ -291,6 +303,9 @@ const STR = {
     permDontAsk: 'Lần sau đừng hỏi chuyện này',
     permAdviceBlock: 'Trợ lý phụ nghĩ việc này đáng cân nhắc: ',
     permAdviceAsk: 'Trợ lý phụ gợi ý bạn đọc kỹ: ',
+    undoChip: 'đã đụng {n} file', undoBtn: '↩ Hoàn tác',
+    undoSure: 'Trả {n} file về trước việc này?\n(file mới tạo sẽ vào thùng rác, không mất hẳn)',
+    undoDone: 'Đã hoàn tác ✓',
   },
   en: {
     hints: [{label: 'Start the interview', text: '/interview'},
@@ -311,6 +326,9 @@ const STR = {
     permDontAsk: "Don't ask this again",
     permAdviceBlock: 'The helper advisor thinks this is worth reconsidering: ',
     permAdviceAsk: 'The helper advisor suggests reading carefully: ',
+    undoChip: 'touched {n} files', undoBtn: '↩ Undo',
+    undoSure: 'Restore {n} files to before this task?\n(newly created files move to trash, not lost)',
+    undoDone: 'Undone ✓',
   },
 };
 let S = STR.vi;
@@ -550,6 +568,37 @@ function addErr(msg) {
   const d = document.createElement('div');
   d.className = 'msg agent thinking';
   d.textContent = S.errPfx + msg;
+  msgs.appendChild(d); scrollMaybe();
+}
+function addCheckpoint(ev) {
+  // Chip Hoàn tác (trust-harness ph-01): event checkpoint đi SAU done —
+  // gắn cuối khung chat, tooltip liệt kê file bị đụng.
+  const n = ev.n || 0;
+  const d = document.createElement('div');
+  d.className = 'ckpt';
+  d.dataset.ckptTurn = ev.turn;
+  const files = [...(ev.changed||[]), ...(ev.deleted||[]), ...(ev.created||[])];
+  const lbl = document.createElement('span');
+  lbl.textContent = S.undoChip.replace('{n}', n);
+  const b = document.createElement('button');
+  b.textContent = S.undoBtn;
+  b.title = files.slice(0, 12).join('\n');   // danh sách file — hover xem
+  b.onclick = async () => {
+    b.disabled = true;
+    if (!confirm(S.undoSure.replace('{n}', n))) { b.disabled = false; return; }
+    try {
+      const r = await bfetch(BRIDGE + '/api/undo?turn=' + encodeURIComponent(ev.turn),
+                             {method: 'POST'});
+      const d2 = await r.json().catch(() => ({}));
+      if (!r.ok || d2.ok === false) {
+        b.disabled = false;
+        addErr(d2.err || 'hoàn tác không được');
+        return;
+      }
+      d.classList.add('done'); b.textContent = S.undoDone;
+    } catch (e) { b.disabled = false; addErr(S.deadMsg); }
+  };
+  d.appendChild(lbl); d.appendChild(b);
   msgs.appendChild(d); scrollMaybe();
 }
 function setBusy(b) {
@@ -834,6 +883,17 @@ function handleEvent(ev) {
   // setBusy(false): lượt não vẫn đang chạy
   else if (ev.t === 'interrupted') addErr(ev.msg);   // ph-06 — commit
   // mập mờ sau restart: "có thể đã qua — kiểm tra trước khi làm lại"
+  else if (ev.t === 'checkpoint') addCheckpoint(ev); // trust-harness ph-01
+  else if (ev.t === 'undone') {
+    // bridge đã restore xong (kể cả undo từ cửa sổ khác) → khoá chip
+    const c = [...msgs.querySelectorAll('[data-ckpt-turn]')]
+      .find(x => x.dataset.ckptTurn === String(ev.turn));
+    if (c) {
+      c.classList.add('done');
+      const b = c.querySelector('button');
+      if (b) { b.disabled = true; b.textContent = S.undoDone; }
+    }
+  }
 }
 
 let since = 0;

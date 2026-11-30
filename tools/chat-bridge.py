@@ -24,7 +24,7 @@ Event (JSON trong mảng events):
   {"t":"done"}                       - agent nói xong một lượt
   {"t":"err","msg":"..."}
 """
-import collections, hashlib, hmac, json, os, platform, re, runpy, secrets, shutil, subprocess, sys, tempfile, threading, time, unicodedata, urllib.parse, urllib.request
+import collections, hashlib, hmac, json, os, platform, re, runpy, secrets, shutil, stat, subprocess, sys, tempfile, threading, time, unicodedata, urllib.parse, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -344,6 +344,252 @@ def _audit_consent(rid, action, summary, who, at, result, bind=None,
                 pass        # head hỏng → chỉ mất bằng chứng truncation
     except OSError:
         pass          # audit hỏng không được giết consent flow
+
+# Checkpoint theo turn (trust-harness ph-01): file write của não nằm
+# TRONG process não — bridge không chặn được trước write. Vá: chụp
+# trạng thái vùng-ghi ở ĐẦU lượt (trước forward prompt, trong cùng
+# handler — đồng bộ), diff ở CUỐI lượt → nút "Hoàn tác" trong chat.
+# Cây: workspace/.trash/checkpoints/<run_id>/{manifest.json,f/*};
+# index.json giữ danh sách turn {used, changed, created, deleted}.
+# Incremental: file không đổi so với checkpoint trước → hardlink bản
+# cũ (fallback copy — FAT32 không có hardlink). Fail-OPEN: snapshot
+# hỏng không được chặn lượt chat.
+CKPT_KEEP = 20                       # giữ N checkpoint gần nhất
+CKPT_MAX_BYTES = 2 * 1024**3         # tổng .trash/checkpoints ≤ 2GB
+CKPT_FILE_CAP = 50 * 1024**2         # file >50MB bỏ khỏi snapshot
+CKPT_TURN_CAP = 500 * 1024**2        # một checkpoint chụp tối đa 500MB
+CKPT_SKIP_DIRS = {".trash", ".logs", "__pycache__", ".git"}
+_ckpt_lock = threading.Lock()
+
+def _ckpt_scope():
+    """→ [root_dir]: workspace/ + folder read-write trong permissions.
+    Folder `read` não không ghi được → không chụp."""
+    out = [os.path.realpath(MC_DIR)]
+    try:
+        ws = out[0].lower()
+        for e in _perm_entries():
+            if e.get("access") != "read-write":
+                continue
+            p = os.path.realpath(e["path"])
+            pl = p.lower()
+            if pl == ws or pl.startswith(ws + os.sep):
+                continue               # nằm trong workspace — đã chụp
+            out.append(p)
+    except Exception:
+        pass
+    return out
+
+def _ckpt_scan():
+    """→ {abspath: (size, mtime_ns)} mọi file thường trong vùng chụp.
+    lstat + skip non-regular: symlink KHÔNG deref ra ngoài (parity
+    path_guard)."""
+    files = {}
+    for root in _ckpt_scope():
+        if not os.path.isdir(root):
+            continue
+        for dirpath, dirnames, filenames in os.walk(root):
+            dirnames[:] = [d for d in dirnames
+                           if d not in CKPT_SKIP_DIRS]
+            for fn in filenames:
+                p = os.path.join(dirpath, fn)
+                try:
+                    st = os.lstat(p)
+                except OSError:
+                    continue
+                if not stat.S_ISREG(st.st_mode):
+                    continue
+                files[os.path.realpath(p)] = (st.st_size, st.st_mtime_ns)
+    return files
+
+def _ckpt_load_index():
+    try:
+        d = json.load(open(CKPT_INDEX, encoding="utf-8-sig"))
+        return d if isinstance(d.get("turns"), list) else {"turns": []}
+    except (OSError, ValueError):
+        return {"turns": []}
+
+def _ckpt_save_index(idx):
+    os.makedirs(CKPT_ROOT, exist_ok=True)
+    tmp = CKPT_INDEX + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(idx, f, ensure_ascii=False)
+    os.replace(tmp, CKPT_INDEX)
+
+def _ckpt_prev_manifest():
+    """→ (ckpt_dir, files_map) của checkpoint mới nhất — cho hardlink
+    incremental."""
+    idx = _ckpt_load_index()
+    for t in reversed(idx["turns"]):
+        cdir = os.path.join(CKPT_ROOT, str(t["turn"]))
+        try:
+            m = json.load(open(os.path.join(cdir, "manifest.json"),
+                               encoding="utf-8"))
+            return cdir, m.get("files") or {}
+        except (OSError, ValueError):
+            continue
+    return None, {}
+
+def _ckpt_prune():
+    """Giữ CKPT_KEEP checkpoint mới nhất + tổng ≤ CKPT_MAX_BYTES —
+    prune FIFO. Không có cap = tự tạo lỗi đầy đĩa (audit 27-11 v4)."""
+    idx = _ckpt_load_index()
+    turns = idx["turns"]
+    sizes = {}
+    for t in turns:
+        try:
+            m = json.load(open(os.path.join(CKPT_ROOT, str(t["turn"]),
+                                          "manifest.json"),
+                               encoding="utf-8"))
+            sizes[t["turn"]] = sum(f["size"]
+                                   for f in (m.get("files") or {}).values())
+        except (OSError, ValueError, KeyError):
+            sizes[t["turn"]] = 0
+    drop = []
+    while len(turns) - len(drop) > CKPT_KEEP or (
+            sum(sizes[t["turn"]] for t in turns if t not in drop)
+            > CKPT_MAX_BYTES and len(turns) - len(drop) > 1):
+        drop.append(turns[len(drop)])
+        if len(drop) >= len(turns):
+            break
+    for t in drop:
+        shutil.rmtree(os.path.join(CKPT_ROOT, str(t["turn"])),
+                      ignore_errors=True)
+        turns.remove(t)
+    if drop:
+        _ckpt_save_index(idx)
+
+def _checkpoint_begin(rid):
+    """Chụp vùng-ghi vào checkpoints/<rid>/ — gọi TRƯỚC forward prompt
+    (cùng handler, đồng bộ). File không đổi so với ckpt trước →
+    hardlink; file >cap/cap-turn vượt → vào `skipped`, không im lặng."""
+    try:
+        cur = _ckpt_scan()
+        cdir = os.path.join(CKPT_ROOT, str(rid))
+        prev_dir, prev_files = _ckpt_prev_manifest()
+        man = {"turn": rid, "ts": int(time.time()), "files": {},
+               "skipped": []}
+        total, n = 0, 0
+        for src, (size, mt) in cur.items():
+            if size > CKPT_FILE_CAP:
+                man["skipped"].append(
+                    {"path": src, "why": "file >50MB — không chụp"})
+                continue
+            if total + size > CKPT_TURN_CAP:
+                man["skipped"].append(
+                    {"path": src, "why": "checkpoint đầy >500MB"})
+                continue
+            ck = "f/%d" % n
+            n += 1
+            dst = os.path.join(cdir, ck)
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            old = prev_files.get(src)
+            linked = False
+            if old and prev_dir and old.get("size") == size \
+                    and old.get("mt") == mt:
+                try:
+                    os.link(os.path.join(prev_dir, old["ck"]), dst)
+                    linked = True
+                except OSError:
+                    pass
+            if not linked:
+                shutil.copy2(src, dst)
+            man["files"][src] = {"ck": ck, "size": size, "mt": mt}
+            total += size
+        with open(os.path.join(cdir, "manifest.json"), "w",
+                  encoding="utf-8") as f:
+            json.dump(man, f, ensure_ascii=False)
+        with _ckpt_lock:
+            idx = _ckpt_load_index()
+            idx["turns"].append(
+                {"turn": rid, "ts": man["ts"], "used": False,
+                 "changed": [], "created": [], "deleted": [],
+                 "skipped": [s["path"] for s in man["skipped"]]})
+            _ckpt_save_index(idx)
+            _ckpt_prune()
+    except Exception:
+        pass          # fail-open — checkpoint hỏng không chặn chat
+
+def _checkpoint_end(rid):
+    """Cuối lượt: so cây file ↔ checkpoint <rid> → index + broadcast
+    event `checkpoint` (UI chỉ render nút Hoàn tác khi có event này —
+    manifest nằm im trên disk thì chip không bao giờ hiện)."""
+    try:
+        cdir = os.path.join(CKPT_ROOT, str(rid))
+        mfp = os.path.join(cdir, "manifest.json")
+        man = json.load(open(mfp, encoding="utf-8"))
+        old = man.get("files") or {}
+        cur = _ckpt_scan()
+        changed = sorted(p for p in cur if p in old
+                         and cur[p] != (old[p]["size"], old[p]["mt"]))
+        created = sorted(p for p in cur if p not in old)
+        deleted = sorted(p for p in old if p not in cur)
+        with _ckpt_lock:
+            idx = _ckpt_load_index()
+            for t in idx["turns"]:
+                if t["turn"] == rid:
+                    t.update({"changed": changed, "created": created,
+                              "deleted": deleted})
+                    break
+            _ckpt_save_index(idx)
+        n = len(changed) + len(created) + len(deleted)
+        if n:
+            broadcast({"t": "checkpoint", "turn": rid, "n": n,
+                       "changed": changed[:50], "created": created[:50],
+                       "deleted": deleted[:50]})
+    except Exception:
+        pass          # diff hỏng → chỉ mất nút Hoàn tác, không chặn chat
+
+def _checkpoint_undo(turn):
+    """Restore turn `turn` từ manifest: file sửa/xoá → trả bản cũ;
+    file tạo mới → move vào .trash/undo-<ts>/. Trả (dict|err,status)."""
+    cdir = os.path.join(CKPT_ROOT, str(turn))
+    try:
+        man = json.load(open(os.path.join(cdir, "manifest.json"),
+                             encoding="utf-8"))
+    except (OSError, ValueError):
+        return {"err": "không thấy checkpoint của việc đó"}, 404
+    with _ckpt_lock:
+        idx = _ckpt_load_index()
+        ent = next((t for t in idx["turns"] if t["turn"] == turn), None)
+        if ent is None:
+            return {"err": "checkpoint đã bị dọn (quá 20 việc gần nhất)"}, 404
+        if ent.get("used"):
+            return {"err": "việc này đã hoàn tác rồi"}, 409
+        ent["used"] = True               # đánh dấu trước — undo 2 lần
+        _ckpt_save_index(idx)            # bấm lại không trả đè file sửa tay
+    restored, removed_new, failed = [], [], []
+    undir = os.path.join(MC_DIR, ".trash",
+                         "undo-%d" % int(time.time()))
+    old = man.get("files") or {}
+    lists = {"changed": [], "created": [], "deleted": []}
+    for t in _ckpt_load_index()["turns"]:
+        if t["turn"] == turn:
+            lists = {k: t.get(k) or [] for k in lists}
+            break
+    for p in lists["changed"] + lists["deleted"]:
+        src = os.path.join(cdir, old.get(p, {}).get("ck", ""))
+        try:
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            shutil.copy2(src, p)
+            restored.append(p)
+        except OSError:
+            failed.append(p)
+    for p in lists["created"]:
+        try:
+            os.makedirs(undir, exist_ok=True)
+            dst = os.path.join(undir, os.path.basename(p))
+            i = 2
+            while os.path.exists(dst):
+                dst = os.path.join(undir,
+                                   "%s-%d" % (os.path.basename(p), i))
+                i += 1
+            shutil.move(p, dst)
+            removed_new.append(p)
+        except OSError:
+            failed.append(p)
+    skipped = [s["path"] for s in (man.get("skipped") or [])] + failed
+    return {"ok": True, "restored": restored, "removed_new": removed_new,
+            "skipped": skipped}, 200
 
 def hist_write(ev):
     global _hist_permed, _hist_f, _hist_writes, _hist_flush_at
@@ -1117,6 +1363,11 @@ def broadcast(ev):
                  "msg": "một bước cần làm không được (chưa được duyệt "
                         "hoặc bị lỗi) — việc chưa xong, bạn nhờ lại nhé"})
     _append(ev)
+    if t in ("done", "err"):
+        # trust-harness ph-01: cuối lượt → diff file ↔ checkpoint →
+        # event "checkpoint" (nút Hoàn tác). Sau _append để done vào
+        # store trước; chạy ngoài store_lock (scan IO chậm).
+        _checkpoint_end(ev.get("run_id") or -1)
 
 def _append(ev):
     global event_base
@@ -1747,6 +1998,8 @@ def _perm_card_open(acp_obj, mid, tc, opts, title, org_hit, tsrc,
 # ---------- permissions.json + connections.json (Phase 0) ----------
 
 MC_DIR = os.path.join(os.path.abspath(CWD), "workspace")
+CKPT_ROOT = os.path.join(MC_DIR, ".trash", "checkpoints")
+CKPT_INDEX = os.path.join(CKPT_ROOT, "index.json")
 PERM_FP = os.path.join(MC_DIR, "permissions.json")
 CONN_FP = os.path.join(MC_DIR, "connections.json")
 CONFIG_FP = os.path.join(MC_DIR, "config.json")
@@ -2368,6 +2621,7 @@ class Handler(BaseHTTPRequestHandler):
         "/api/reveal":        "_h_reveal",
         "/api/upload-paste":  "_h_upload_paste",
         "/api/support-bundle":"_h_support_bundle",
+        "/api/undo":          "_h_undo",
     }
 
     def do_GET(self):
@@ -3120,6 +3374,9 @@ class Handler(BaseHTTPRequestHandler):
         if task_source[0] != "user":      # ph-06 — event khai nguồn
             _um["source"] = task_source[0]
         broadcast(_um)
+        _checkpoint_begin(run_id[0])   # trust-harness ph-01: chụp
+        # vùng-ghi ĐỒNG BỘ trước forward — snapshot sau forward = race
+        # não đã sửa file trước khi chụp
         try:
             acp.call("session/prompt", {
                 "sessionId": acp.session_id,
@@ -3130,6 +3387,26 @@ class Handler(BaseHTTPRequestHandler):
         threading.Timer(TURN_TIMEOUT, _turn_watchdog,
                         args=(turn_gen[0],)).start()
         self._json({"ok": True})
+
+    def _h_undo(self, data):
+        # Nút "Hoàn tác" (trust-harness ph-01): trả file về checkpoint
+        # của lượt ?turn=N. OPEN_OK: quyền ngang file-write não đã có
+        # trong vùng được cấp; file tạo-mới vào .trash (không xoá hẳn);
+        # used-flag + prompt_lock chặn trả đè giữa lượt đang chạy.
+        if prompt_lock.locked():
+            self._json({"err": "trợ lý đang xử lý — hoàn tác sau nhé"},
+                       409); return
+        q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+        try:
+            turn = int((q.get("turn") or [data.get("turn")])[0])
+        except (TypeError, ValueError):
+            self._json({"err": "turn không hợp lệ"}, 400); return
+        res, code = _checkpoint_undo(turn)
+        if code == 200:
+            broadcast({"t": "undone", "turn": turn,
+                       "n": len(res["restored"]) + len(res["removed_new"]),
+                       "skipped": len(res["skipped"])})
+        self._json(res, code)
 
     def _h_cancel(self, data):
         # Nút "Dừng" trong chat: não đang chạy lượt → notification

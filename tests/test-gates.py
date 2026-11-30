@@ -55,6 +55,7 @@ OPEN_OK = {
     "/api/habit/save":       "ghi habit vào walkthrough.json trong workspace/ — sanitize op whitelist + không chứa nội dung; chỉ là hint-data, execution vẫn qua mọi gate",
     "/api/habit/fail":       "đếm fail + retire habit trong workspace/ — giảm độ tin công thức, fail-safe",
     "/api/fs-op":            "macro không-tốn-não: write/move/delete siết trong perm_allows_write + path_sensitive + deny-entry (realpath trước so); delete → workspace/.trash hoàn tác được; tool op chỉ chạy tools/*.py whitelist + brain-deny + argv metachar + scrub_env — quyền ngang file-write não đã có trong vùng được cấp; mọi op ghi audit",
+    "/api/undo":             "hoàn tác = ghi lại file trong cùng vùng não đã có quyền ghi (workspace + read-write grants) — quyền ngang file-write; file tạo-mới → .trash không xoá hẳn; used-flag + 409 khi lượt đang chạy chặn trả đè",
 }
 
 fail = False

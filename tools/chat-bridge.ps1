@@ -819,6 +819,9 @@ function Push-Event($ev) {
     if ($ev.t -in @("done", "err")) {
         try { Save-Json $TurnFp @{ state = "done"    # parity .py — lượt
             ts = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() } } catch {}
+        # trust-harness ph-01 (parity broadcast .py): cuối lượt → diff
+        # file ↔ checkpoint → event "checkpoint" (nút Hoàn tác).
+        Invoke-CkptEnd $ev["run_id"]
     }
     if ($ev.t -in @("ready", "done", "err")) {
         # parity _append bên .py: mỗi card perm bị huỷ theo lượt bắn kèm
@@ -1487,6 +1490,271 @@ function Test-PermWrite($entries, $p) {
         if ($rpl -eq $g -or $rpl.StartsWith($g + '\')) { return $true }
     }
     return $false
+}
+
+# ---------- checkpoint + hoàn tác — trust-harness ph-01 ----------
+# parity _checkpoint_* bên .py: đầu mỗi lượt chụp vùng-ghi
+# (workspace/ + quyền read-write) vào .trash\checkpoints\<turn>\;
+# file không đổi → hardlink ckpt trước (FAT32 → copy). Cuối lượt
+# diff → event "checkpoint" → nút Hoàn tác; /api/undo trả bản cũ,
+# file tạo-mới về .trash\undo-<ts>. Fail-OPEN — hỏng không chặn chat.
+$script:CkptRoot = Join-Path $McDir ".trash\checkpoints"
+$script:CkptIndexFp = Join-Path $script:CkptRoot "index.json"
+$script:CkptKeep = 20            # giữ N checkpoint gần nhất
+$script:CkptMaxBytes = 2GB       # tổng checkpoints ≤ 2GB
+$script:CkptFileCap = 50MB       # file lớn hơn → bỏ khỏi snapshot
+$script:CkptTurnCap = 500MB      # một checkpoint chụp tối đa
+$script:CkptSkipDirs = @(".trash", ".logs", "__pycache__", ".git")
+$script:CkptEpochTicks = 116444736000000000  # FILETIME(1970-01-01)
+# mt trong manifest = ns-từ-epoch — khớp đơn vị st_mtime_ns của .py
+# nên manifest chuyển qua lại giữa hai bridge vẫn diff đúng.
+function Get-CkptScope {
+    # → roots: workspace\ + folder read-write trong permissions
+    # (entry "read" não không ghi được → không chụp). Key path đã
+    # Resolve-RealPath (lowercase) — Windows phân biệt hoa-thường không.
+    $out = @((Resolve-RealPath ([IO.Path]::GetFullPath($McDir).TrimEnd('\','/').ToLower())))
+    try {
+        $ws = $out[0]
+        foreach ($e in (Get-PermEntries).entries) {
+            if ($e.access -ne "read-write") { continue }
+            try {
+                $p = Resolve-RealPath ([IO.Path]::GetFullPath([string]$e.path).TrimEnd('\','/').ToLower())
+            } catch { continue }
+            if ($p -eq $ws -or $p.StartsWith($ws + '\')) { continue }
+            $out += $p
+        }
+    } catch {}
+    return $out
+}
+function Get-CkptScan {
+    # → hashtable realpath → @(size, mt_ns) file thường trong vùng
+    # chụp. Duyệt tay để prune skip-dir + bỏ reparse point (symlink/
+    # junction KHÔNG đi theo — parity lstat + S_ISREG của .py).
+    $files = @{}
+    foreach ($root in (Get-CkptScope)) {
+        if (-not (Test-Path -LiteralPath $root -PathType Container)) { continue }
+        $stack = New-Object System.Collections.Generic.Stack[string]
+        $stack.Push($root)
+        while ($stack.Count) {
+            $dir = $stack.Pop()
+            try {
+                $items = @(Get-ChildItem -LiteralPath $dir -Force -ErrorAction Stop)
+            } catch { continue }
+            foreach ($it in $items) {
+                if ($it.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
+                if ($it.PSIsContainer) {
+                    if ($script:CkptSkipDirs -contains $it.Name) { continue }
+                    $stack.Push($it.FullName); continue
+                }
+                $mt = ($it.LastWriteTimeUtc.ToFileTimeUtc() - $script:CkptEpochTicks) * 100
+                $files[(Resolve-RealPath ([IO.Path]::GetFullPath($it.FullName).TrimEnd('\','/').ToLower()))] = @([long]$it.Length, [long]$mt)
+            }
+        }
+    }
+    return $files
+}
+function Get-CkptIndex {
+    # entry chuẩn hoá về hashtable (Copy-Props) để caller gán field
+    # trực tiếp — PSCustomObject thiếu prop sẽ lỗi khi gán.
+    $d = Load-Json $script:CkptIndexFp $null
+    $turns = @()
+    if ($d -and $d.turns) { foreach ($t in @($d.turns)) { $turns += (Copy-Props $t) } }
+    return @{ turns = $turns }
+}
+function Save-CkptIndex($idx) {
+    New-Item -ItemType Directory -Force $script:CkptRoot | Out-Null
+    Save-Json $script:CkptIndexFp $idx   # atomic + UTF8-no-BOM
+}
+function Get-CkptPrevManifest {
+    # → @($cdir, $files_hashtable) checkpoint mới nhất — hardlink
+    # incremental (parity _ckpt_prev_manifest).
+    $idx = Get-CkptIndex
+    $turns = @($idx.turns)
+    for ($i = $turns.Count - 1; $i -ge 0; $i--) {
+        $cdir = Join-Path $script:CkptRoot ([string]$turns[$i].turn)
+        $m = Load-Json (Join-Path $cdir "manifest.json") $null
+        if ($m -and $m.files) {
+            $files = @{}
+            foreach ($p in $m.files.PSObject.Properties) { $files[$p.Name] = $p.Value }
+            return @($cdir, $files)
+        }
+    }
+    return @($null, @{})
+}
+function Invoke-CkptPrune {
+    # parity _ckpt_prune — FIFO: giữ CkptKeep mới nhất + tổng ≤
+    # CkptMaxBytes (không có cap = tự tạo lỗi đầy đĩa).
+    $idx = Get-CkptIndex
+    $turns = [System.Collections.ArrayList]@($idx.turns)
+    $sizes = @{}
+    foreach ($t in $turns) {
+        $m = Load-Json (Join-Path $script:CkptRoot ([string]$t.turn) "manifest.json") $null
+        $s = 0L
+        if ($m -and $m.files) {
+            foreach ($p in $m.files.PSObject.Properties) { $s += [long]$p.Value.size }
+        }
+        $sizes[[string]$t.turn] = $s
+    }
+    $drop = @()
+    while (($turns.Count - $drop.Count) -gt $script:CkptKeep -or
+           ((@($turns | Where-Object { $drop -notcontains $_ } |
+               ForEach-Object { $sizes[[string]$_.turn] }) |
+               Measure-Object -Sum).Sum -gt $script:CkptMaxBytes -and
+            ($turns.Count - $drop.Count) -gt 1)) {
+        $drop += $turns[$drop.Count]
+        if ($drop.Count -ge $turns.Count) { break }
+    }
+    foreach ($t in $drop) {
+        Remove-Item -Recurse -Force -LiteralPath `
+            (Join-Path $script:CkptRoot ([string]$t.turn)) `
+            -ErrorAction SilentlyContinue
+        $turns.Remove($t)
+    }
+    if ($drop.Count) { Save-CkptIndex @{ turns = @($turns) } }
+}
+function Invoke-CkptBegin($rid) {
+    # parity _checkpoint_begin — gọi TRƯỚC forward prompt (đồng bộ,
+    # cùng handler). File >cap/cap-turn vượt → vào skipped, không im
+    # lặng. Loop đơn luồng nên không cần lock như _ckpt_lock bên .py.
+    try {
+        $cur = Get-CkptScan
+        $cdir = Join-Path $script:CkptRoot ([string]$rid)
+        $pv = Get-CkptPrevManifest; $prevDir = $pv[0]; $prevFiles = $pv[1]
+        $files = @{}; $skipped = @()
+        $total = 0L; $n = 0
+        foreach ($kv in $cur.GetEnumerator()) {
+            $src = $kv.Key; $size = [long]$kv.Value[0]; $mt = [long]$kv.Value[1]
+            if ($size -gt $script:CkptFileCap) {
+                $skipped += @{ path = $src; why = "file >50MB — không chụp" }
+                continue
+            }
+            if ($total + $size -gt $script:CkptTurnCap) {
+                $skipped += @{ path = $src; why = "checkpoint đầy >500MB" }
+                continue
+            }
+            $ck = "f/$n"; $n++
+            $dst = Join-Path $cdir ($ck -replace '/', '\')
+            New-Item -ItemType Directory -Force (Split-Path $dst -Parent) | Out-Null
+            $linked = $false
+            $old = $prevFiles[$src]
+            if ($old -and $prevDir -and [long]$old.size -eq $size -and `
+                [long]$old.mt -eq $mt) {
+                try {
+                    New-Item -ItemType HardLink -Path $dst -ErrorAction Stop `
+                        -Target (Join-Path $prevDir ([string]$old.ck -replace '/', '\')) | Out-Null
+                    $linked = $true
+                } catch {}
+            }
+            if (-not $linked) {
+                Copy-Item -LiteralPath $src -Destination $dst -Force
+                # parity copy2 — giữ mtime nguồn
+                try { (Get-Item -LiteralPath $dst).LastWriteTimeUtc = (Get-Item -LiteralPath $src).LastWriteTimeUtc } catch {}
+            }
+            $files[$src] = @{ ck = $ck; size = $size; mt = $mt }
+            $total += $size
+        }
+        Save-Json (Join-Path $cdir "manifest.json") ([ordered]@{
+            turn = $rid
+            ts = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+            files = $files; skipped = $skipped })
+        $idx = Get-CkptIndex
+        $idx.turns += [ordered]@{
+            turn = $rid; ts = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+            used = $false; changed = @(); created = @(); deleted = @()
+            skipped = @($skipped | ForEach-Object { $_.path }) }
+        Save-CkptIndex $idx
+        Invoke-CkptPrune
+    } catch {}   # fail-open — checkpoint hỏng không chặn chat
+}
+function Invoke-CkptEnd($rid) {
+    # parity _checkpoint_end — so cây file ↔ manifest <rid> → index +
+    # event "checkpoint" (UI chỉ render nút Hoàn tác khi có event).
+    try {
+        $cdir = Join-Path $script:CkptRoot ([string]$rid)
+        $m = Load-Json (Join-Path $cdir "manifest.json") $null
+        if (-not $m -or -not $m.files) { return }
+        $old = @{}
+        foreach ($p in $m.files.PSObject.Properties) { $old[$p.Name] = $p.Value }
+        $cur = Get-CkptScan
+        $changed = @(); $created = @(); $deleted = @()
+        foreach ($kv in $cur.GetEnumerator()) {
+            $p = $kv.Key
+            if ($old.ContainsKey($p)) {
+                if ([long]$old[$p].size -ne [long]$kv.Value[0] -or `
+                    [long]$old[$p].mt -ne [long]$kv.Value[1]) { $changed += $p }
+            } else { $created += $p }
+        }
+        foreach ($p in @($old.Keys)) {
+            if (-not $cur.ContainsKey($p)) { $deleted += $p }
+        }
+        $changed = @($changed | Sort-Object)
+        $created = @($created | Sort-Object)
+        $deleted = @($deleted | Sort-Object)
+        $idx = Get-CkptIndex
+        foreach ($t in $idx.turns) {
+            if ([string]$t.turn -eq [string]$rid) {
+                $t.changed = $changed; $t.created = $created
+                $t.deleted = $deleted; break
+            }
+        }
+        Save-CkptIndex $idx
+        $n = $changed.Count + $created.Count + $deleted.Count
+        if ($n) {
+            Push-Event ([ordered]@{
+                t = "checkpoint"; turn = $rid; n = $n
+                changed = @($changed | Select-Object -First 50)
+                created = @($created | Select-Object -First 50)
+                deleted = @($deleted | Select-Object -First 50) })
+        }
+    } catch {}   # diff hỏng → chỉ mất nút Hoàn tác, không chặn chat
+}
+function Invoke-CkptUndo($turn) {
+    # parity _checkpoint_undo — trả @($body, $status). File sửa/xoá
+    # → trả bản cũ; file tạo-mới → move vào .trash\undo-<ts>\.
+    $cdir = Join-Path $script:CkptRoot ([string]$turn)
+    $m = Load-Json (Join-Path $cdir "manifest.json") $null
+    if (-not $m) { return @(@{ err = "không thấy checkpoint của việc đó" }, 404) }
+    $idx = Get-CkptIndex
+    $ent = $null
+    foreach ($t in $idx.turns) {
+        if ([string]$t.turn -eq [string]$turn) { $ent = $t; break }
+    }
+    if ($null -eq $ent) {
+        return @(@{ err = "checkpoint đã bị dọn (quá 20 việc gần nhất)" }, 404)
+    }
+    if ($ent.used) { return @(@{ err = "việc này đã hoàn tác rồi" }, 409) }
+    $ent.used = $true                  # đánh dấu trước — undo 2 lần
+    Save-CkptIndex $idx                # không trả đè file sửa tay
+    $restored = @(); $removedNew = @(); $failed = @()
+    $undir = Join-Path $McDir (".trash\undo-" + [DateTimeOffset]::UtcNow.ToUnixTimeSeconds())
+    $old = @{}
+    foreach ($p in $m.files.PSObject.Properties) { $old[$p.Name] = $p.Value }
+    foreach ($p in (@($ent.changed) + @($ent.deleted))) {
+        $src = Join-Path $cdir ([string]$old[$p].ck -replace '/', '\')
+        try {
+            $par = Split-Path $p -Parent
+            if ($par) { New-Item -ItemType Directory -Force $par -ErrorAction Stop | Out-Null }
+            Copy-Item -LiteralPath $src -Destination $p -Force -ErrorAction Stop
+            try { (Get-Item -LiteralPath $p).LastWriteTimeUtc = (Get-Item -LiteralPath $src).LastWriteTimeUtc } catch {}
+            $restored += $p
+        } catch { $failed += $p }
+    }
+    foreach ($p in @($ent.created)) {
+        try {
+            New-Item -ItemType Directory -Force $undir -ErrorAction Stop | Out-Null
+            $leaf = Split-Path $p -Leaf
+            $dst = Join-Path $undir $leaf
+            $i = 2
+            while (Test-Path -LiteralPath $dst) {
+                $dst = Join-Path $undir "$leaf-$i"; $i++
+            }
+            Move-Item -LiteralPath $p -Destination $dst -ErrorAction Stop
+            $removedNew += $p
+        } catch { $failed += $p }
+    }
+    $skipped = @(@($m.skipped) | ForEach-Object { $_.path }) + $failed
+    return @(@{ ok = $true; restored = $restored
+                removed_new = $removedNew; skipped = $skipped }, 200)
 }
 
 function Get-ToolInterp {
@@ -2245,6 +2513,8 @@ try {
                         $um = [ordered]@{ t = "user_msg"; text = $utext }
                         if ($script:TaskSource -ne "user") { $um.source = $script:TaskSource }
                         Push-Event $um
+                        Invoke-CkptBegin $script:RunId   # trust-harness
+                        # ph-01: chụp vùng-ghi trước forward (parity .py)
                         Call-Acp "session/prompt" @{
                             sessionId = $script:SessionId
                             prompt = @(@{ type = "text"; text = $body.text })
@@ -2264,6 +2534,32 @@ try {
                     try { Send-Acp ([ordered]@{ jsonrpc = "2.0"; method = "session/cancel"; params = @{ sessionId = $script:SessionId } }) } catch {}
                 }
                 Send-Json $ctx @{ ok = $true }
+            }
+            elseif ($ctx.Request.HttpMethod -eq "POST" -and $path -eq "/api/undo") {
+                # Nút "Hoàn tác" (trust-harness ph-01 — parity _h_undo):
+                # trả file về checkpoint của lượt ?turn=N. 409 khi lượt
+                # đang chạy — undo giữa chừng trả đè file não đang ghi.
+                if ($script:PromptBusy) {
+                    Send-Json $ctx @{ err = "trợ lý đang xử lý — hoàn tác sau nhé" } 409
+                } else {
+                    $turn = 0
+                    $tq = $ctx.Request.QueryString["turn"]
+                    if (-not [int]::TryParse([string]$tq, [ref]$turn)) {
+                        if (-not [int]::TryParse([string]$body.turn, [ref]$turn)) {
+                            Send-Json $ctx @{ err = "turn không hợp lệ" } 400
+                            $turn = $null
+                        }
+                    }
+                    if ($null -ne $turn) {
+                        $ur = Invoke-CkptUndo $turn
+                        if ($ur[1] -eq 200) {
+                            Push-Event ([ordered]@{ t = "undone"; turn = $turn
+                                n = @($ur[0].restored).Count + @($ur[0].removed_new).Count
+                                skipped = @($ur[0].skipped).Count })
+                        }
+                        Send-Json $ctx $ur[0] $ur[1]
+                    }
+                }
             }
             elseif ($ctx.Request.HttpMethod -eq "POST" -and $path -eq "/api/new-task") {
                 # Nút "Việc mới" — parity _h_new_task bên .py. PromptBusy

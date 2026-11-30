@@ -6,6 +6,7 @@
 
 # Runtime artifacts
 workspace/.shots/
+workspace/.trash/
 workspace/bot.md
 .logs/
 __pycache__/
