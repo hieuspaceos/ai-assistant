@@ -187,7 +187,7 @@ ch = open(os.path.join(ROOT, "web", "chat.html"), encoding="utf-8").read()
 check("_perm_sweeper" in cb and "_perm_sweeper, daemon=True" in cb,
       ".py: sweeper thread chạy")
 check('broadcast({"t": "perm_expired"' in cb, ".py: bắn perm_expired")
-check('("perm", "perm_done", "perm_expired")' in cb,
+check('"perm", "perm_done", "perm_expired"' in cb,
       ".py: perm_expired không ghi history (transient)")
 check(cb.count("_audit_consent(") >= 6, ".py: audit mọi đường quyết định")
 check("is_local_origin" in cb.split("def _h_prompt")[1][:3500],

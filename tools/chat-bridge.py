@@ -236,14 +236,21 @@ STANDING_FP = os.path.join(os.path.abspath(CWD),
                            "workspace", "standing.json")
 _consent_lock = threading.Lock()
 
-def _audit_consent(rid, action, summary, who, at, result, bind=None):
+def _audit_consent(rid, action, summary, who, at, result, bind=None,
+                   source="user", grant=None):
     row = {"audit_id": str(rid), "action": action,
            "summary": str(summary)[:200], "who": who,
            "at": int(at or 0), "decided": int(time.time()),
-           "result": str(result)[:80]}
+           "result": str(result)[:80],
+           "source": str(source) if str(source) in TASK_SOURCES
+                     else "user"}          # ph-06 — luôn khai trên row
     if bind:                    # approval binding (consent-learns ph-01)
         row["bind"] = {k: str(v)[:120] for k, v in bind.items()
                        if k in ("host", "target", "value_hash")}
+    if isinstance(grant, dict):             # cron-creator-authority
+        row["grant"] = {"created_by": str(grant.get("created_by") or "")[:80],
+                        "grant_scope": str(grant.get("grant_scope") or "")[:160],
+                        "expires": int(grant.get("expires") or 0)}
     try:
         with _consent_lock:
             os.makedirs(os.path.dirname(CONSENT_FP), exist_ok=True)
@@ -254,8 +261,10 @@ def _audit_consent(rid, action, summary, who, at, result, bind=None):
 
 def hist_write(ev):
     global _hist_permed, _hist_f, _hist_writes, _hist_flush_at
-    if ev.get("t") in ("perm", "perm_done", "perm_expired"):
-        return          # card xin phép là transient — không ghi vào file
+    if ev.get("t") in ("perm", "perm_done", "perm_expired",
+                       "interrupted"):
+        return          # card xin phép + card restart là transient —
+                        # không ghi vào file (kẻo replay thành zombie)
     # serialize ghi: hai thread (reader não + handler API) viết cùng lúc
     # xen kẽ → dòng jsonl rách; replay bỏ qua dòng lỗi nhưng mất event
     with _hist_lock:
@@ -361,14 +370,51 @@ def replay_history():
     # chat kẹt "đang làm việc" mãi. Chêm err để client tự mở khoá + báo
     # học viên nhắn lại — chỉ khi store chắc chắn dở dang.
     last = event_store[-1] if event_store else None
-    if last and last.get("t") in ("text", "tool", "warn", "perm_done",
-                                  "perm", "perm:auto"):
+    # ph-06 restart semantics: turn-state file (.turn-state.json) nói
+    # lượt cuối còn "running" khi bridge chết → việc dở dang. Kết hợp
+    # history last-event (signal cũ) — union, không auto-retry gì cả.
+    try:
+        _ts_state = load_json(TURN_FP, {})
+        turn_running = (isinstance(_ts_state, dict)
+                        and _ts_state.get("state") == "running")
+    except Exception:
+        _ts_state, turn_running = {}, False
+    if turn_running or (last and last.get("t") in
+                        ("text", "tool", "warn", "perm_done",
+                         "perm", "perm:auto")):
         with store_lock:
             event_store.append({
                 "t": "err",
                 "msg": "trợ lý vừa khởi động lại — việc trước đó có thể "
                        "chưa xong, nhờ lại giúp mình",
                 "run_id": run_id[0]})
+        # Commit-in-flight: quyết định duyệt cuối nằm TRONG lượt chết
+        # (decided >= ts lượt mở) → hành động có thể đã qua một phần.
+        # Báo "kiểm tra trước khi làm lại" — card transient, không ghi
+        # history (hist_write lọc "interrupted").
+        if turn_running:
+            try:
+                rows = [json.loads(l) for l in
+                        open(CONSENT_FP, encoding="utf-8")
+                        .read().splitlines()[-60:] if l.strip()]
+            except (OSError, json.JSONDecodeError):
+                rows = []
+            last_allow = next(
+                (r for r in reversed(rows)
+                 if str(r.get("result") or "").startswith("allow:")
+                 and int(r.get("decided") or 0)
+                 >= int(_ts_state.get("ts") or 0)), None)
+            if last_allow:
+                with store_lock:
+                    event_store.append({
+                        "t": "interrupted",
+                        "msg": "việc «" +
+                               str(last_allow.get("summary") or "")[:80] +
+                               "» vừa được bạn duyệt — có thể đã chạy "
+                               "một phần trước khi mình dừng. Kiểm tra "
+                               "kết quả trước khi nhờ lại nhé.",
+                        "source": str(last_allow.get("source") or "user"),
+                        "run_id": run_id[0]})
     with store_lock:
         excess = len(event_store) - MAX_EVENTS
         if excess > 0:
@@ -390,6 +436,16 @@ def is_local_origin(origin):
 # Card xin phép chỉ được trả lời khi đang pending — /api/respond trước
 # đây nhận id/optionId tuỳ ý → ai có token cũng tự duyệt thay học viên.
 perm_pending = {}         # id -> {"options": set(optionId), "ts": epoch}
+# consent-learns ph-06 — always-on groundwork: mỗi task có `source`
+# (enum) + `grant` nullable {created_by, grant_scope, expires}.
+# Scheduler/watch/beacon sau này chạy bằng grant của NGƯỜI TẠO, không
+# phải principal mới — ghi schema ngay để khỏi retrofit file deployed.
+TASK_SOURCES = {"user", "schedule", "watch", "suggestion", "beacon"}
+task_source = ["user"]        # nguồn lượt hiện tại — /api/prompt set
+task_grant = [None]           # grant của người tạo (cron-authority)
+TURN_FP = os.path.join(os.path.abspath(CWD), "workspace",
+                      ".turn-state.json")   # run đang mở hay đã done —
+                            # restart đọc để báo việc-dở/commit-mập-mờ
 # perm treo >10 phút coi như chết — TROLY_PERM_TTL override cho test
 try:
     PERM_TTL = int(os.environ.get("TROLY_PERM_TTL") or 600)
@@ -739,7 +795,8 @@ def _native_confirm(rid):
         _audit_consent(rid, "local", title, "native", rec.get("ts"),
                        "expired" if timed_out else
                        ("allow:ok" if approved else "deny"),
-                       rec.get("bind"))
+                       rec.get("bind"), rec.get("source", "user"),
+                       rec.get("grant"))
     if rec is None or not approved:
         return
     try:
@@ -855,7 +912,8 @@ def _perm_native_confirm(rid):
     _audit_consent(rid, "perm", title, "native", rec.get("ts"),
                    "expired" if timed_out else
                    ("allow:" + str(pick) if pick is not None else "deny"),
-                   rec.get("bind"))
+                   rec.get("bind"), rec.get("source", "user"),
+                   rec.get("grant"))
     try:
         if acp and not acp.dead:
             acp.send(payload)
@@ -882,7 +940,8 @@ def _perm_sweeper():
             _kill_proc(rec)
             _audit_consent(rid, kind, (rec.get("ev") or {}).get("title")
                            or rec.get("title") or "", "expired",
-                           rec.get("ts"), "expired", rec.get("bind"))
+                           rec.get("ts"), "expired", rec.get("bind"),
+                           rec.get("source", "user"), rec.get("grant"))
             broadcast({"t": "perm_expired", "id": rid})
             if kind == "perm":
                 try:
@@ -977,6 +1036,12 @@ def _append(ev):
     global event_base
     with store_lock:
         event_store.append(ev)
+        if ev.get("t") in ("done", "err"):
+            try:    # ph-06 — lượt kết thúc → restart sau không báo
+                save_json(TURN_FP, {"state": "done",    # "có thể đã qua"
+                                    "ts": int(time.time())})
+            except OSError:
+                pass
         if ev.get("t") in ("ready", "done", "err"):
             # lượt mới/kết thúc/lỗi → perm cũ hết hạn; giết luôn dialog
             # native đang mở kẻo mồ côi trên màn hình tới hết TTL.
@@ -1284,7 +1349,13 @@ class Acp:
             # ty thắng standing tuyệt đối: org deny/ask đều bỏ qua
             # standing). Precedence: org → standing → task_grants →
             # exec-allowlist → card.
-            tsrc = str(tc.get("source") or p.get("source") or "user")
+            # Nguồn task do SERVER biết (/api/prompt body — scheduler
+            # đặt) thắng khai báo của não: não tự xưng "user" không được
+            # hưởng standing của task beacon/schedule. Não khai non-user
+            # trên task user → cũng non-user (an toàn hơn tin não).
+            tsrc = task_source[0]
+            if tsrc == "user":
+                tsrc = str(tc.get("source") or p.get("source") or "user")
             if not org_hit and tsrc == "user":
                 sbind = _perm_bind(tc, title)
                 srule, srules = _standing_match(
@@ -1302,7 +1373,8 @@ class Acp:
                     _audit_consent(m["id"], "perm", title, "standing",
                                    None,
                                    "allow:" + str(pick) if pick is not None
-                                   else "standing-no-opt", sbind)
+                                   else "standing-no-opt", sbind,
+                                   tsrc, task_grant[0])
                     try:
                         if pick is not None:
                             self.send({"jsonrpc": "2.0", "id": m["id"],
@@ -1366,6 +1438,7 @@ class Acp:
                         "opts": opts, "title": title,
                         "bind": _perm_bind(tc, title),
                         "kind": str(tc.get("kind") or "")[:60],
+                        "source": tsrc, "grant": task_grant[0],
                         "native": NATIVE_GATE, "proc": None,
                         "ts": time.time()}
             if dup or native_full:
@@ -2681,7 +2754,10 @@ class Handler(BaseHTTPRequestHandler):
                             _audit_consent(rid, "perm",
                                            rec.get("title") or "",
                                            "typed-yes", rec.get("ts"),
-                                           "allow:" + str(pick))
+                                           "allow:" + str(pick),
+                                           rec.get("bind"),
+                                           rec.get("source", "user"),
+                                           rec.get("grant"))
                             try:
                                 if acp and not acp.dead:
                                     acp.send({"jsonrpc": "2.0",
@@ -2696,7 +2772,9 @@ class Handler(BaseHTTPRequestHandler):
                                            (rec.get("ev") or {})
                                            .get("title") or "",
                                            "typed-yes", rec.get("ts"),
-                                           "allow:ok")
+                                           "allow:ok", rec.get("bind"),
+                                           rec.get("source", "user"),
+                                           rec.get("grant"))
                             try:
                                 rec["apply"]()
                             except Exception as e:
@@ -2727,6 +2805,20 @@ class Handler(BaseHTTPRequestHandler):
                                    # thấy gen lệch → không giết nhầm
                 run_id[0] += 1     # lượt mới — event con cháu kèm
                                    # run_id này (beacon đếm theo lượt)
+                # ph-06: task.source + grant của lượt mới — scheduler
+                # đặt trên body; lạ/rỗng → "user"/None (không forward
+                # giá trị rác vào audit).
+                _src = str(data.get("source") or "user")
+                task_source[0] = (_src if _src in TASK_SOURCES
+                                  else "user")
+                _g = data.get("grant")
+                task_grant[0] = (_g if isinstance(_g, dict) else None)
+                try:
+                    save_json(TURN_FP, {"state": "running",
+                                        "run_id": run_id[0],
+                                        "ts": int(time.time())})
+                except OSError:
+                    pass
         if not locked:
             self._json({"err": "trợ lý đang xử lý câu trước"}, 409); return
         if perm_dirty[0]:
@@ -2745,7 +2837,11 @@ class Handler(BaseHTTPRequestHandler):
         # đủ hai chiều (trước đây history chỉ có lời trợ lý). Broadcast
         # sau khi giữ lock, trước khi forward cho não — thứ tự event
         # đúng với thứ tự hiển thị.
-        broadcast({"t": "user_msg", "text": str(data.get("text", ""))[:4000]})
+        _um = {"t": "user_msg",
+               "text": str(data.get("text", ""))[:4000]}
+        if task_source[0] != "user":      # ph-06 — event khai nguồn
+            _um["source"] = task_source[0]
+        broadcast(_um)
         try:
             acp.call("session/prompt", {
                 "sessionId": acp.session_id,
@@ -2886,7 +2982,10 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"err": "lựa chọn không hợp lệ"}, 400); return
             if oid == "ok":
                 _audit_consent(rid, "local", lrec["ev"]["title"],
-                               "button", lrec["ts"], "allow:ok")
+                               "button", lrec["ts"], "allow:ok",
+                               lrec.get("bind"),
+                               lrec.get("source", "user"),
+                               lrec.get("grant"))
                 try:
                     lrec["apply"]()
                 except Exception as e:
@@ -2896,7 +2995,10 @@ class Handler(BaseHTTPRequestHandler):
                 # cancel từ chat: giết luôn hộp thoại native đang mở
                 # và đóng card (event perm_done → UI remove).
                 _audit_consent(rid, "local", lrec["ev"]["title"],
-                               "button", lrec["ts"], "deny")
+                               "button", lrec["ts"], "deny",
+                               lrec.get("bind"),
+                               lrec.get("source", "user"),
+                               lrec.get("grant"))
                 p = lrec.get("proc")
                 if p is not None:
                     try:
@@ -2931,7 +3033,8 @@ class Handler(BaseHTTPRequestHandler):
                 pass
         _audit_consent(rid, "perm", rec.get("title") or "", "button",
                        rec.get("ts"), "deny" if oid == "__cancel__"
-                       else "allow:" + str(oid), rec.get("bind"))
+                       else "allow:" + str(oid), rec.get("bind"),
+                       rec.get("source", "user"), rec.get("grant"))
         if oid != "__cancel__" and data.get("remember"):
             _standing_add(rec)
         try:

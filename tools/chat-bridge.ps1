@@ -189,6 +189,13 @@ $MaxEvents = 3000
 # Card xin phép chỉ được trả lời khi đang pending — giống chat-bridge.py:
 # /api/respond trước đây nhận id/optionId tuỳ ý → tự duyệt thay học viên.
 $script:PermPending = @{}      # id -> @{ options = @(optionId); ts = epoch }
+# parity ph-06 — always-on groundwork: task.source (enum) + grant
+# {created_by, grant_scope, expires} — cron chạy bằng grant của NGƯỜI
+# TẠO, không phải principal mới. /api/prompt set mỗi lượt.
+$script:TaskSources = @("user", "schedule", "watch", "suggestion", "beacon")
+$script:TaskSource = "user"
+$script:TaskGrant = $null
+$TurnFp = Join-Path $WorkDir "workspace\.turn-state.json"
 $script:PromptBusy = $false    # serialize /api/prompt — 2 prompt đồng thời → 409
 $script:PromptSince = $null    # mốc bắt đầu lượt — cho watchdog tick dưới main loop
 $PermTtl = 600                 # perm treo >10 phút coi như chết
@@ -233,20 +240,26 @@ function Get-PermBind($tc, $title) {
               value_hash = $h.Substring(0, 16) }
 }
 
-function Write-ConsentAudit($rid, $action, $summary, $who, $at, $result, $bind) {
+function Write-ConsentAudit($rid, $action, $summary, $who, $at, $result, $bind, $source, $grant) {
     try {
         New-Item -ItemType Directory -Force -Path (Split-Path $ConsentFp) | Out-Null
         $s = [string]$summary; if ($s.Length -gt 200) { $s = $s.Substring(0, 200) }
         $r = [string]$result;  if ($r.Length -gt 80)  { $r = $r.Substring(0, 80) }
+        if (-not $source -or $script:TaskSources -notcontains $source) { $source = "user" }
         $row = [ordered]@{
             audit_id = [string]$rid; action = $action; summary = $s
             who = $who; at = [int64]$at
             decided = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
-            result = $r }
+            result = $r; source = $source }   # ph-06 — luôn khai trên row
         if ($bind) {   # approval binding (consent-learns ph-01)
             $row.bind = [ordered]@{
                 host = ([string]$bind.host); target = ([string]$bind.target)
                 value_hash = ([string]$bind.value_hash) } }
+        if ($grant) {  # cron-creator-authority (ph-06)
+            $row.grant = [ordered]@{
+                created_by = ([string]$grant.created_by)
+                grant_scope = ([string]$grant.grant_scope)
+                expires = [int64]$grant.expires } }
         [IO.File]::AppendAllText($ConsentFp,
             ($row | ConvertTo-Json -Compress) + "`n", [Text.Encoding]::UTF8)
     } catch {}   # audit hỏng không được giết consent flow
@@ -716,6 +729,10 @@ $script:RunId = 0        # parity .py — bump ở /api/prompt, event kèm run_i
 function Push-Event($ev) {
     if (-not $ev.Contains("run_id")) { $ev["run_id"] = $script:RunId }
     [void]$script:EventStore.Add($ev)
+    if ($ev.t -in @("done", "err")) {
+        try { Save-Json $TurnFp @{ state = "done"    # parity .py — lượt
+            ts = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() } } catch {}
+    }
     if ($ev.t -in @("ready", "done", "err")) {
         # parity _append bên .py: mỗi card perm bị huỷ theo lượt bắn kèm
         # perm_done — UI xám card cũ, không chờ vô hạn. LocalPending cố
@@ -1035,11 +1052,14 @@ function Drain-Queue {
             # Standing approvals (parity .py — consent-learns ph-02):
             # org rule thắng tuyệt đối + chỉ task.source==user +
             # bind khớp đủ → auto-pass không card, audit via=standing.
-            if (-not $orgHit) {
-                $tsrc = if ($tc.source) { [string]$tc.source } `
-                        elseif ($m.params.source) { [string]$m.params.source } `
-                        else { "user" }
-                if ($tsrc -eq "user") {
+            # parity .py: TaskSource (server biết qua /api/prompt body)
+            # thắng khai báo não — não tự xưng "user" không được hưởng
+            # standing của task beacon/schedule.
+            $tsrc = if ($script:TaskSource -ne "user") { $script:TaskSource } `
+                    elseif ($tc.source) { [string]$tc.source } `
+                    elseif ($m.params.source) { [string]$m.params.source } `
+                    else { "user" }
+            if (-not $orgHit -and $tsrc -eq "user") {
                     $sbind = Get-PermBind $tc $ttl
                     $srules = @(Get-StandingRules)
                     $srule = Test-StandingMatch $srules $sbind ([string]$tc.kind)
@@ -1066,7 +1086,6 @@ function Drain-Queue {
                         } catch {}
                         continue
                     }
-                }
             }
             # exec allowlist (parity content_guard): lệnh khớp glob trong
             # .devin/exec-allowlist.json → auto-duyệt không card. Denylist
@@ -1125,6 +1144,8 @@ function Drain-Queue {
                 title = $ttl
                 bind = (Get-PermBind $tc $ttl)
                 kind = [string]$tc.kind
+                source = $tsrc
+                grant = $script:TaskGrant
                 ts = $permTs
             }
             $evPerm = [ordered]@{
@@ -1812,6 +1833,33 @@ function Send-Json($ctx, $obj, [int]$code = 200) {
     $res.OutputStream.Close()
 }
 
+# parity ph-06 — restart semantics: file .turn-state.json nói lượt
+# cuối còn "running" khi bridge chết → việc dở dang (KHÔNG auto-retry);
+# quyết định duyệt cuối nằm trong lượt chết → "có thể đã qua một phần".
+$tsState = Load-Json $TurnFp $null
+if ($tsState -and $tsState.state -eq "running") {
+    Push-Event ([ordered]@{ t = "err"; msg = "trợ lý vừa khởi động lại — việc trước đó có thể chưa xong, nhờ lại giúp mình" })
+    $lastAllow = $null
+    try {
+        if (Test-Path $ConsentFp) {
+            foreach ($ln in @((Get-Content $ConsentFp -Tail 60))) {
+                try {
+                    $r = $ln | ConvertFrom-Json
+                    if ([string]$r.result -like "allow:*" -and
+                        [int64]$r.decided -ge [int64]$tsState.ts) { $lastAllow = $r }
+                } catch {}
+            }
+        }
+    } catch {}
+    if ($null -ne $lastAllow) {
+        $sm = [string]$lastAllow.summary
+        if ($sm.Length -gt 80) { $sm = $sm.Substring(0,80) }
+        Push-Event ([ordered]@{ t = "interrupted"
+            msg = "việc «$sm» vừa được bạn duyệt — có thể đã chạy một phần trước khi mình dừng. Kiểm tra kết quả trước khi nhờ lại nhé."
+            source = ([string]$lastAllow.source) })
+    }
+}
+
 Start-Brain
 
 $listener = New-Object System.Net.HttpListener
@@ -1870,7 +1918,7 @@ try {
             }
         }
         foreach ($e in $expired) {
-            Write-ConsentAudit $e[1] $e[0] $e[2].title "expired" $e[2].ts "expired" $e[2].bind
+            Write-ConsentAudit $e[1] $e[0] $e[2].title "expired" $e[2].ts "expired" $e[2].bind $e[2].source $e[2].grant
             Push-Event ([ordered]@{ t = "perm_expired"; id = $e[1] })
             if ($e[0] -eq "perm") {
                 try {
@@ -2051,7 +2099,7 @@ try {
                         if ($script:TypedYes -contains $ny -and $null -ne $pick) {
                             if ($kind -eq "perm") {
                                 $script:PermPending.Remove($rid)
-                                Write-ConsentAudit $rid "perm" $rec.title "typed-yes" $rec.ts ("allow:" + $pick) $rec.bind
+                                Write-ConsentAudit $rid "perm" $rec.title "typed-yes" $rec.ts ("allow:" + $pick) $rec.bind $rec.source $rec.grant
                                 try {
                                     if (-not $script:AcpDead -and (Test-BrainAlive)) {
                                         Send-Acp ([ordered]@{ jsonrpc = "2.0"; id = $rid
@@ -2060,7 +2108,7 @@ try {
                                 } catch {}
                             } else {
                                 $script:LocalPending.Remove($rid)
-                                Write-ConsentAudit $rid "local" $rec.title "typed-yes" $rec.ts "allow:ok" $rec.bind
+                                Write-ConsentAudit $rid "local" $rec.title "typed-yes" $rec.ts "allow:ok" $rec.bind $rec.source $rec.grant
                                 $failed = $null
                                 try { & $rec.apply } catch { $failed = "$($_.Exception.Message)" }
                                 if ($failed) {
@@ -2093,11 +2141,21 @@ try {
                         $script:PromptBusy = $true
                         $script:PromptSince = Get-Date
                         $script:RunId += 1   # parity .py — đếm lượt thật cho beacon
+                        # parity ph-06 — task.source + grant của lượt mới;
+                        # lạ/rỗng → user/$null (không forward giá trị rác).
+                        $src = [string]$body.source
+                        $script:TaskSource = if ($script:TaskSources -contains $src) { $src } else { "user" }
+                        $script:TaskGrant = if ($body.grant -is [System.Collections.IDictionary] -or $body.grant -is [pscustomobject]) { $body.grant } else { $null }
+                        try { Save-Json $TurnFp @{ state = "running"
+                            run_id = $script:RunId
+                            ts = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() } } catch {}
                         # Lời học viên cũng là event — replay đủ hai chiều
                         # (parity user_msg bên .py). Cắt 4000 như .py.
                         $utext = [string]$body.text
                         if ($utext.Length -gt 4000) { $utext = $utext.Substring(0,4000) }
-                        Push-Event ([ordered]@{ t = "user_msg"; text = $utext })
+                        $um = [ordered]@{ t = "user_msg"; text = $utext }
+                        if ($script:TaskSource -ne "user") { $um.source = $script:TaskSource }
+                        Push-Event $um
                         Call-Acp "session/prompt" @{
                             sessionId = $script:SessionId
                             prompt = @(@{ type = "text"; text = $body.text })
@@ -2667,7 +2725,8 @@ try {
                 } else {
                     $script:PermPending.Remove($key)     # one-shot, không replay
                     Write-ConsentAudit $key "perm" $rec.title "button" $rec.ts `
-                        ($(if ($body.optionId -eq "__cancel__") { "deny" } else { "allow:" + [string]$body.optionId })) $rec.bind
+                        ($(if ($body.optionId -eq "__cancel__") { "deny" } else { "allow:" + [string]$body.optionId })) `
+                        $rec.bind $rec.source $rec.grant
                     if ($body.optionId -ne "__cancel__" -and $body.remember) {
                         Add-StandingRule $rec
                     }

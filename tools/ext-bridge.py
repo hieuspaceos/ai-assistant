@@ -115,6 +115,8 @@ def emit_event(ev):
     """Gửi event thống kê sang chat-bridge (đồng nghiệp nội bộ, cùng
     token) — beacon đếm theo /api/poll. Best-effort: chat-bridge chết
     thì bỏ qua, ext-bridge không được chết theo."""
+    ev.setdefault("source", "beacon")   # ph-06 — mọi event beacon khởi
+                                        # đều khai nguồn (fleet sau này)
     try:
         urllib.request.urlopen(urllib.request.Request(
             "http://127.0.0.1:7682/api/emit-event",

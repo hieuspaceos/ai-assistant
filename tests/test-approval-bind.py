@@ -55,7 +55,7 @@ def main():
     check("audit sig có bind", "bind=None" in src and
           'row["bind"]' in src)
     check("audit perm button truyền bind",
-          src.count('rec.get("bind"))') >= 4)
+          src.count('rec.get("bind")') >= 4)
 
     # ---------- static: ps1 parity ----------
     ps = open(os.path.join(TOOLS, "chat-bridge.ps1"),

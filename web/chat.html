@@ -815,6 +815,8 @@ function handleEvent(ev) {
   else if (ev.t === 'warn') addErr(ev.msg);   // cảnh báo bridge (VD hộp
   // thoại xin phép chết giữa chừng) — hiển thị như lỗi nhưng KHÔNG
   // setBusy(false): lượt não vẫn đang chạy
+  else if (ev.t === 'interrupted') addErr(ev.msg);   // ph-06 — commit
+  // mập mờ sau restart: "có thể đã qua — kiểm tra trước khi làm lại"
 }
 
 let since = 0;
