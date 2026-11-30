@@ -47,7 +47,7 @@ Vá consent + guard trước khi mọi tính năng khác đặt lên nó.
 - [~] **`261130-0956-win-portable-python`** — bỏ exe PyInstaller,
   ship Python embeddable đã-ký-PSF → né antivirus. Nên land trước
   khi no-llm-macro 01 ship rộng (tool-op resolve bundle python).
-- [ ] **`261127-1500-silent-worker`** — spike 00 trước → go/no-go.
+- [~] **`261127-1500-silent-worker`** — spike 00 trước → go/no-go.
 - [ ] **`261120-1500-relay-mobile`** — điều khiển từ điện thoại;
   cần VPS + sửa bridge-token/chat.html.
 - [ ] **`261120-1905-keep-moat` ph-02/03** — skill bank hai chiều +

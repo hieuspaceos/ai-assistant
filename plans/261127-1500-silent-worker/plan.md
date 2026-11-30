@@ -1,7 +1,7 @@
 ---
 title: "Silent worker — trợ lý làm việc trong im lặng: cửa sổ agent riêng (không nhảy tab), CDP input nền, uia-bridge cho app native (Windows), kênh /api/notify báo việc xong"
 description: "Hiện trạng: extension DOM events đã im lặng nhưng nhóm t* và screenshot gọi tabs.update(active:true) → giật tab lên trước mặt học viên; computer-use tầng OS chiếm hẳn chuột+màn hình. Mục tiêu: mọi việc web chạy trong một cửa sổ Chrome riêng của trợ lý (focused:false, cùng profile → giữ phiên đăng nhập), input 'thật' bắn vào tab nền qua CDP + Emulation.setFocusEmulationEnabled, screenshot qua Page.captureScreenshot (không cần active). App native Windows có 'uia-bridge' — bản ext-bridge cho UI Automation, chỉ dùng Invoke/Value pattern (không di chuột, không SetFocus). Xong việc → POST /api/notify → toast portal + toast OS. Phase 0 là spike go/no-go trước khi commit hướng."
-status: draft
+status: in_progress
 priority: P1
 effort: L
 branch: main
@@ -62,7 +62,11 @@ trên tab nền. Vấn đề OS-side mới cần cơ chế mới (UIA).
 | 03 | `/api/notify` (py+ps1 parity) → toast portal + OS toast; cập nhật skills + AGENTS.md + tests | 01 (tận dụng), song song được với 02 |
 
 Chi tiết từng phase: `phase-01-agent-window.md`, `phase-02-uia-bridge.md`,
-`phase-03-notify-rollout.md`. Audit chéo với code: `audit.md` — 4 vá đã
+`phase-03-notify-rollout.md`.
+
+**Spike 00 (30-11): GO** — 00a/00b PASS trên Brave+CDP (input + screenshot
+tab occluded); 00e xác nhận throttle rAF/timer → mitigation "lộ dải ~80px";
+00c/00d manual khi có extension build + VM. Chi tiết: `findings.md`. Audit chéo với code: `audit.md` — 4 vá đã
 ghép vào phase files (A1 throttle tab nền → spike 00e; A2 agentWinId
 qua storage.session + marker page; A3 consent attach app; A4 guard
 bấm nhầm cửa sổ học viên).
