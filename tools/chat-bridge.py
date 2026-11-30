@@ -667,8 +667,11 @@ def _repeat_stats():
         except ValueError:
             continue
         ts = ev.get("ts")
-        if ts and int(ts) < cutoff:   # event cũ không ts → vẫn đếm
-            continue                  # (tail vốn nhỏ, chấp nhận)
+        try:
+            if ts and int(ts) < cutoff:   # event cũ không ts → vẫn đếm
+                continue                  # (tail vốn nhỏ, chấp nhận)
+        except (TypeError, ValueError):
+            continue          # ts hỏng (dòng history rách) → bỏ event
         t = ev.get("t")
         if t == "wf_run" and ev.get("wf"):
             k = "wf:" + str(ev["wf"])
@@ -3547,9 +3550,12 @@ class Handler(BaseHTTPRequestHandler):
                 for fp in _glob.iglob(os.path.join(d, "**", p) if sub
                                       else os.path.join(d, p),
                                       recursive=sub):
-                    if (os.path.isfile(fp)
-                            and (not cut or os.path.getmtime(fp) >= cut)):
-                        hits.add(fp)
+                    try:
+                        if (os.path.isfile(fp) and (not cut or
+                                os.path.getmtime(fp) >= cut)):
+                            hits.add(fp)
+                    except OSError:
+                        continue    # file biến mất giữa iglob và stat
                     if len(hits) > 2000:
                         break
                 if len(hits) > 2000:

@@ -56,7 +56,9 @@ rem --- Python di kem app (python.org embeddable, da ky PSF) ---
 rem Fallback ve python he thong khi chay tu source (dev, khong bundle).
 set "PYDIR=%~dp0python"
 if exist "%PYDIR%\python.exe" (
-  set "PY=%PYDIR%\python.exe"
+  rem nhay kep nam TRONG bien - %~dp0 co the chua dau cach; fallback
+  rem "py -3" o duoi la 2 token nen khong the nhay bao quanh %PY% duoc
+  set "PY="%PYDIR%\python.exe""
   rem cho agent/skills goi `python` trong terminal resolve dung bundle
   set "PATH=%PYDIR%;%PYDIR%\Lib\site-packages;%PATH%"
 ) else (

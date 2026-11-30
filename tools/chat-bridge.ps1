@@ -2647,7 +2647,8 @@ try {
                 if ($d0 -and -not (Test-SensitivePath $d0) -and
                     (Test-Path $d0 -PathType Container)) {
                     foreach ($p in $pats) {
-                        $opt = @{ Path = $d0; Filter = $p; Force = $true; File = $true }
+                        $opt = @{ Path = $d0; Filter = $p; Force = $true
+                                  File = $true; ErrorAction = "SilentlyContinue" }
                         if ($sub) { $opt.Recurse = $true }
                         foreach ($f in (Get-ChildItem @opt | Select-Object -First 2001)) {
                             if ($cut -and $f.LastWriteTime -lt $cut) { continue }
@@ -2833,10 +2834,12 @@ try {
                 if ($script:PromptBusy) {
                     Send-Json $ctx @{ err = "trợ lý đang xử lý — hoàn tác sau nhé" } 409
                 } else {
+                    $reader = New-Object System.IO.StreamReader($ctx.Request.InputStream, [System.Text.Encoding]::UTF8)
+                    try { $ubody = $reader.ReadToEnd() | ConvertFrom-Json } catch { $ubody = $null }
                     $turn = 0
                     $tq = $ctx.Request.QueryString["turn"]
                     if (-not [int]::TryParse([string]$tq, [ref]$turn)) {
-                        if (-not [int]::TryParse([string]$body.turn, [ref]$turn)) {
+                        if (-not [int]::TryParse([string]$ubody.turn, [ref]$turn)) {
                             Send-Json $ctx @{ err = "turn không hợp lệ" } 400
                             $turn = $null
                         }

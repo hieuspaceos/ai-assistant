@@ -370,8 +370,10 @@ async function renderSuggest(force) {
     const msg = document.createElement('span');
     msg.className = 'sg-msg';
     msg.textContent = '💡 ' + t('sgMsg')
-      .replace('{sample}', s.sample_prompt || s.key)
-      .replace('{n}', s.count);
+      .replace('{n}', s.count)
+      // {n} trước: sample_prompt là text user — nếu chứa literal "{n}"
+      // thì phải giữ nguyên, không được biến thành số đếm
+      .replace('{sample}', s.sample_prompt || s.key);
     const save = document.createElement('button');
     save.className = 'sg-save';
     save.textContent = t('sgSave');
@@ -1987,7 +1989,9 @@ async function finishWf() {
   stopWfWatch();
   if (!run) return;
   renderSuggest(true);     // done → cập nhật chip việc-lặp
-  const ver = await runWfVerify(run.wf, run.inputs).catch(() => null);
+  const ver = run.wf._skillVerify
+    ? await skillVerifyRun(run.wf._skillVerify).catch(() => null)
+    : await runWfVerify(run.wf, run.inputs).catch(() => null);
   showWfChecklist(run.wf, ver, run.inputs);
 }
 
@@ -2069,7 +2073,7 @@ $('#wf-issue').onclick = async () => {
    dùng y hệt luồng workflow (showWfChecklist/sendWfFix). */
 
 let skillVerifyPoll = null;
-async function watchSkillVerify(name) {
+async function watchSkillVerify(name, since) {
   let items;
   try {
     const d = await (await bfetch(BRIDGE_URL + '/api/skill-verify?name=' +
@@ -2078,11 +2082,11 @@ async function watchSkillVerify(name) {
   } catch { return; }
   if (!items.length) return;
   stopSkillVerifyWatch();
-  try {
-    const d = await (await bfetch(BRIDGE_URL + '/api/poll?since=0')).json();
-    skillVerifyPoll = { name, items, after: d.next || 0, tries: 0,
-      timer: setInterval(pollSkillVerify, 2000) };
-  } catch { /* bridge mất */ }
+  // chat.html gửi cursor ngay sau user_msg — 'done' của skill này
+  // chắc chắn đứng sau nó kể cả khi skill chạy siêu nhanh.
+  const after0 = Number.isFinite(since) ? since : 0;
+  skillVerifyPoll = { name, items, after: after0, tries: 0,
+    timer: setInterval(pollSkillVerify, 2000) };
 }
 function stopSkillVerifyWatch() {
   if (skillVerifyPoll && skillVerifyPoll.timer)
@@ -2106,31 +2110,38 @@ async function pollSkillVerify() {
   } catch { /* poll lỗi → vòng sau thử tiếp */ }
 }
 
+async function skillVerifyRun(items) {
+  // → {ok, count, need} | null (không check máy nào). Dùng chung cho
+  // lượt đầu lẫn lượt sau-nhờ-sửa (pseudo workflow).
+  const machine = items.filter(v => v.dir);
+  if (!machine.length) return null;
+  let okAll = true, count = 0, need = 0;
+  for (const v of machine) {
+    const dir = 'workspace/' + String(v.dir === '.' ? '' : v.dir);
+    const u = BRIDGE_URL + '/api/count-glob?path=' +
+      encodeURIComponent(dir) + '&pattern=' +
+      encodeURIComponent(v.glob || '*') +
+      (v.sub ? '&sub=1' : '') +
+      (v.fresh_min ? '&fresh=' + encodeURIComponent(v.fresh_min) : '');
+    try {
+      const d = await (await bfetch(u)).json();
+      count += d.count || 0;
+      need += parseInt(v.min_count, 10) || 1;
+      if ((d.count || 0) < (parseInt(v.min_count, 10) || 1)) okAll = false;
+    } catch { okAll = false; }
+  }
+  return { ok: okAll, count, need };
+}
+
 async function finishSkillVerify(w) {
   stopSkillVerifyWatch();
-  const machine = w.items.filter(v => v.dir);
+  const ver = await skillVerifyRun(w.items);
   const hints = w.items.filter(v => v.hint).map(v => v.hint);
-  let ver = null, count = 0;
-  if (machine.length) {
-    let okAll = true, need = 0;
-    for (const v of machine) {
-      const dir = 'workspace/' + String(v.dir === '.' ? '' : v.dir);
-      const u = BRIDGE_URL + '/api/count-glob?path=' +
-        encodeURIComponent(dir) + '&pattern=' +
-        encodeURIComponent(v.glob || '*') +
-        (v.sub ? '&sub=1' : '') +
-        (v.fresh_min ? '&fresh=' + encodeURIComponent(v.fresh_min) : '');
-      try {
-        const d = await (await bfetch(u)).json();
-        count += d.count || 0;
-        need += parseInt(v.min_count, 10) || 1;
-        if ((d.count || 0) < (parseInt(v.min_count, 10) || 1)) okAll = false;
-      } catch { okAll = false; }
-    }
-    ver = { ok: okAll, count, need };
-  }
-  // pseudo-workflow → tái dùng panel + vòng sửa của workflow nguyên mẫu
-  const pseudo = { id: '/' + w.name, title: '/' + w.name, checklist: hints };
+  // pseudo-workflow → tái dùng panel + vòng sửa của workflow nguyên
+  // mẫu; _skillVerify bám theo để finishWf re-check máy sau lượt sửa
+  // (runWfVerify chỉ hiểu format workflow — bỏ qua skill items).
+  const pseudo = { id: '/' + w.name, title: '/' + w.name,
+                   checklist: hints, _skillVerify: w.items };
   showWfChecklist(pseudo, ver, {});
 }
 
@@ -2142,7 +2153,7 @@ window.addEventListener('message', (e) => {
   } else if (e.data.t === 'modebar?') {
     pushModebar();
   } else if (e.data.t === 'skillRun') {
-    watchSkillVerify(e.data.name);
+    watchSkillVerify(e.data.name, e.data.since);
   }
 });
 
