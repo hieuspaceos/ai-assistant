@@ -67,3 +67,19 @@ Ba món cùng thuộc "vận hành trình duyệt":
   coverage — agent bảo thủ hơn có thể từ chối bước đang chạy
   được. Sau phase này BẮT BUỘC re-run e2e-personal mục D
   (doc-zalo/doc-outlook end-to-end) trước khi coi là xong.
+
+## Kết quả (code xong — commit ba369b8; GATE e2e chưa chạy)
+
+- `ext-bridge.py`: `loop_gate`/`loop_after` — circle/scroll-edge/
+  scroll-streak/undos/PATH_ASK(30)/PATH_HALT(60) theo (tab,
+  host+path); reset khi url đổi, fragment đổi (SPA), hoặc
+  content-hash đổi; counter key-mồi migrate khi biết url thật.
+  `loop_detected` trả hint + emit_event.
+- `extension/`: tab-marker — badge "AI" cam + chấm "Trợ lý AI đang
+  điều khiển" góc trang, re-arm 30s, tự gỡ.
+- `mo-web/SKILL.md`: rewrite mục vận hành (<select>, never-replay,
+  loop_detected, incident-report). Lint ok, mirror pack vi.
+- Test: `tests/test-moweb-loop.py` PASS (17 check).
+- **GATE còn mở:** re-run `e2e-personal` mục D (doc-zalo/
+  doc-outlook end-to-end trên browser thật + extension) — không chạy
+  tự động được, cần máy có extension + phiên Zalo/Outlook đăng nhập.

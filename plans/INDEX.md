@@ -27,8 +27,9 @@ Vá consent + guard trước khi mọi tính năng khác đặt lên nó.
 - [ ] **`261127-1200-no-llm-macro`** — việc lặp chạy thẳng không tốn
   não. **ph-01** trước (sau harden-05/06 để fs-op qua gate);
   **ph-02** để Đợt 3.
-- [ ] **`261127-1830-consent-harden` ph-03** — mo-web đếm vòng lặp +
-  rewrite prose. **GATE: chạy lại e2e-personal mục D sau khi xong.**
+- [~] **`261127-1830-consent-harden` ph-03** — mo-web đếm vòng lặp +
+  rewrite prose. **Code xong (ba369b8) — GATE còn mở: chạy lại
+  e2e-personal mục D trên browser thật + extension.**
 - [ ] **`261127-1130-trust-harness`** — hoàn-tác (checkpoint),
   doc-zalo selftest (ph-03). **ph-01, 03** ở đây; ph-02/04 sang Đợt 3.
 - [ ] **`261127-1900-consent-learns`** — consent học: bind-duyệt,
