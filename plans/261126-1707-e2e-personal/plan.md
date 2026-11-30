@@ -3,8 +3,8 @@
 > **Trạng thái (audit 27-11): Run 2 đã chạy xong** — `report.md`: A ✅,
 > B ✅, C ✅, E 5 skill end-to-end ✅, F ✅, G ✅, H ✅, I core ✅,
 > W ✅, J suite ✅. **D partial**: ext nối + probe Zalo lật; còn
-> F-020 (P3: outlook/canva báo "chưa nối" khi ext đã nối) + các app
-> cần login thật = blocker owner (E1–E5 dưới). Checkbox `[ ]` bên
+> F-020 đã vá cả 2 bridge (probe trả lời ext-bridge thay câu
+> chung chung); còn các app cần login thật = blocker owner (E1–E5). Checkbox `[ ]` bên
 > dưới = case chưa retest hoặc chờ môi trường owner, KHÔNG phải "chưa
 > bắt đầu". Còn nợ: run lại sau các vá audit-6 + D khi có login.
 

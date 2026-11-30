@@ -2344,7 +2344,10 @@ function Run-Probe($probe) {
                  -ContentType "application/json" -Headers @{ "X-Bridge-Token" = $BridgeToken } `
                  -Body '{"action":"tabs"}' -TimeoutSec 6
             if (-not $d.ok) {
-                return @{ ok = $false; msg = "trình duyệt chưa nối — mở Chrome/Edge lên trước" }
+                # lời giải thích thật của ext-bridge (chưa pair / timeout /
+                # mất nối) thay vì chung chung "mở Chrome/Edge" — F-020:
+                # trinh-duyet đã nối mà app khác bảo "chưa nối" là Lan bối rối
+                return @{ ok = $false; msg = $(if ($d.err) { [string]$d.err } else { "trình duyệt chưa nối — mở trình duyệt có cài tiện ích Trợ Lý AI lên trước" }) }
             }
             $needle = ([string]$probe.url_contains).ToLower()
             $ok = ($needle.Length -gt 0) -and [bool](@($d.tabs) | Where-Object { ([string]$_.url).ToLower().Contains($needle) } | Select-Object -First 1)

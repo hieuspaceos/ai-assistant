@@ -62,7 +62,7 @@ Vá consent + guard trước khi mọi tính năng khác đặt lên nó.
   `ima-mcp` + chọn 5 nhân viên + lịch pilot.
 - [~] **`261126-1707-e2e-personal`** — suite test persona; run 2 xong
   (A–J pass, D partial). Chạy lại mục D sau consent-harden ph-03 và
-  sau mỗi đợt vá lớn. F-020 còn là bug mở.
+  sau mỗi đợt vá lớn. F-020 đã vá cả 2 bridge (verify code-level).
 
 ---
 
