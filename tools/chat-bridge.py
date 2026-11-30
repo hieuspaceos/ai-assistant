@@ -1448,9 +1448,12 @@ class Acp:
             # Advisor lane (consent-learns ph-03): não phụ soi action
             # trong thread riêng RỒI card mới hiện — _reader não chính
             # quay lại ngay, advisor timeout không chặn stream text.
+            # task_grant CHỤP tại dispatch — lượt sau đổi grant thì card
+            # của request này vẫn ghi đúng người cấp.
             threading.Thread(
                 target=_perm_card_open,
-                args=(self, m["id"], tc, opts, title, org_hit, tsrc),
+                args=(self, m["id"], tc, opts, title, org_hit, tsrc,
+                      task_grant[0]),
                 daemon=True).start()
             return
         if m.get("method") != "session/update":
@@ -1521,7 +1524,8 @@ class Advisor(Acp):
             if u.get("sessionUpdate") == "agent_message_chunk":
                 t = (u.get("content") or {}).get("text")
                 if t:
-                    self._buf += str(t)[:8192]
+                    # cap TỔNG buffer — stream dài không được phình RAM
+                    self._buf = (self._buf + str(t))[:8192]
             return
         # session/request_permission, fs/*, terminal/*… → từ chối hết
         if m.get("id") is not None and m.get("method"):
@@ -1595,15 +1599,27 @@ def _advisor_ask(title, tc, bind):
             "prompt": [{"type": "text", "text": payload}]},
             timeout=timeout)
         if r is None:
+            # timeout: proc còn sống nhưng prompt dở — reply trễ sẽ trộn
+            # vào verdict sau. Giết luôn, lần sau spawn session sạch.
+            try:
+                advisor_proc.expect_death = True
+                advisor_proc.proc.terminate()
+            except Exception:
+                pass
+            advisor_proc.dead = True
             return {"verdict": "down", "reason": ""}
         return _advisor_verdict(advisor_proc._buf)
 
-def _perm_card_open(acp_obj, mid, tc, opts, title, org_hit, tsrc):
+def _perm_card_open(acp_obj, mid, tc, opts, title, org_hit, tsrc,
+                    grant):
     """Thread riêng cho bước cuối của request_permission: advisor soi
     (bounded timeout) RỒI mới đăng ký + broadcast card. Không chạy
     trong _reader của não chính — advisor timeout không được chặn
     stream text/event đang đến."""
-    adv = _advisor_ask(title, tc, _perm_bind(tc, title))
+    try:
+        adv = _advisor_ask(title, tc, _perm_bind(tc, title))
+    except Exception:
+        adv = {"verdict": "down", "reason": ""}   # advisor lỗi ≠ chặn card
     with store_lock:
         if len(perm_pending) >= PERM_MAX:
             for _r in perm_pending.values():
@@ -1624,7 +1640,7 @@ def _perm_card_open(acp_obj, mid, tc, opts, title, org_hit, tsrc):
                 "opts": opts, "title": title,
                 "bind": _perm_bind(tc, title),
                 "kind": str(tc.get("kind") or "")[:60],
-                "source": tsrc, "grant": task_grant[0],
+                "source": tsrc, "grant": grant,
                 "advisor": (adv or {}).get("verdict"),
                 "native": NATIVE_GATE, "proc": None,
                 "ts": time.time()}
@@ -1725,16 +1741,37 @@ _MONEY_RE = re.compile(r"(\d[\d.,]*)\s*(triệu|tr|nghìn|k|đ|vnd|vnđ|\$|usd)?
                        re.I)
 
 def _money_lines(text):
-    """Rút mệnh giá tiền trong text → list số nghìn-đồng thô (k/nghìn
-    ×1, triệu ×1000). Không rút được → [] → cap không verify được."""
+    """Rút mệnh giá tiền trong text → list số ĐỒNG (int). Quy ước VN:
+    '.' ngăn-cách-nghìn ("800.000" = 800000đ), ',' thập phân
+    ("1,5 triệu"). Suffix: triệu/tr ×1e6, k/nghìn ×1e3, đ/vnd ×1;
+    không suffix: ≥10000 coi là đồng, <10000 coi là nghìn (mơ hồ —
+    hành vi cũ "chuyển 500" ý 500k). Cap cũ đơn vị nghìn lệch thứ tự
+    → check mới hỏi lại (fail-safe). Không rút được → [] → không
+    verify được cap."""
     out = []
     for m in _MONEY_RE.finditer(str(text)):
+        num, unit = m.group(1), (m.group(2) or "").lower()
+        if "." in num and "," in num:
+            continue                        # "1.234,5" mơ hồ — bỏ
+        if "." in num:
+            parts = num.split(".")
+            if all(len(p) == 3 for p in parts[1:]):
+                num = "".join(parts)        # nghìn-sep: "800.000"→800000
+            # ngược lại ("1.5", "1.23") → dấu chấm thập phân — giữ nguyên
         try:
-            v = float(m.group(1).replace(".", "").replace(",", "."))
+            v = float(num.replace(",", "."))
         except ValueError:
             continue
-        if (m.group(2) or "").lower() in ("triệu", "tr"):
-            v *= 1000
+        if unit in ("triệu", "tr"):
+            v *= 1_000_000
+        elif unit in ("k", "nghìn"):
+            v *= 1_000
+        elif unit in ("$", "usd"):
+            pass                            # ngoại tệ — so tương đối
+        elif v >= 10000:
+            pass                            # đồng ("800.000" không đơn vị)
+        else:
+            v *= 1_000                      # nghìn ("500" ý 500k)
         out.append(v)
     return out
 
@@ -1774,6 +1811,11 @@ def _standing_add(rec):
     if not str(bind.get("value_hash") or ""):
         return
     rules = _standing_rules()
+    # Dedupe: tick nhớ lại việc Y HỆT thì ghi đè rule cũ, không nhân đôi
+    # (site+action+hash trùng = cùng một "việc này" với học viên)
+    h = str(bind.get("value_hash"))
+    rules = [r for r in rules
+             if str((r.get("bind") or {}).get("value_hash") or "") != h]
     ml = _money_lines(rec.get("title") or "")
     rules.append({
         "site": str(bind.get("host") or ""),

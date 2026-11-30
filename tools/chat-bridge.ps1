@@ -283,15 +283,31 @@ function Save-StandingRules($rules) {
 }
 $script:MoneyRe = [regex]'(\d[\d.,]*)\s*(triệu|tr|nghìn|k|đ|vnd|vnđ|\$|usd)?'
 function Get-MoneyLines($text) {
-    # parity _money_lines py — mệnh giá trong text → nghìn-đồng thô
+    # parity _money_lines py — mệnh giá trong text → ĐỒNG. '.' =
+    # ngăn-cách-nghìn VN ("800.000" = 800000đ), ',' = thập phân.
     $out = @()
     foreach ($m in $script:MoneyRe.Matches("$text")) {
-        $raw = $m.Groups[1].Value -replace '\.', '' -replace ',', '.'
+        $num = $m.Groups[1].Value
+        $u = "$($m.Groups[2].Value)".ToLower()
+        if ($num.Contains('.') -and $num.Contains(',')) { continue }
+        if ($num.Contains('.')) {
+            $parts = $num.Split('.')
+            $sep = $true
+            for ($i = 1; $i -lt $parts.Count; $i++) {
+                if ($parts[$i].Length -ne 3) { $sep = $false; break }
+            }
+            if ($sep) { $num = ($parts -join '') }
+            # ngược lại → dấu chấm thập phân — giữ nguyên
+        }
+        $raw = $num -replace ',', '.'
         $v = 0.0
         if (-not [double]::TryParse($raw, [Globalization.NumberStyles]::Float,
                 [Globalization.CultureInfo]::InvariantCulture, [ref]$v)) { continue }
-        $u = "$($m.Groups[2].Value)".ToLower()
-        if ($u -eq 'triệu' -or $u -eq 'tr') { $v *= 1000 }
+        if ($u -eq 'triệu' -or $u -eq 'tr') { $v *= 1000000 }
+        elseif ($u -eq 'k' -or $u -eq 'nghìn') { $v *= 1000 }
+        elseif ($u -eq '$' -or $u -eq 'usd') { }
+        elseif ($v -ge 10000) { }
+        else { $v *= 1000 }
         $out += $v
     }
     return $out
@@ -323,6 +339,11 @@ function Add-StandingRule($rec) {
     $bind = $rec.bind
     if (-not $bind -or -not [string]$bind.value_hash) { return }
     $rules = @(Get-StandingRules)
+    # Dedupe (parity py): tick nhớ lại việc Y HỆT → ghi đè rule cũ,
+    # không nhân đôi theo value_hash
+    $h = [string]$bind.value_hash
+    $rules = @($rules | Where-Object {
+        [string]($_.bind.value_hash) -ne $h })
     $ml = @(Get-MoneyLines $rec.title)
     $cap = $null
     if ($ml.Count) { $cap = ($ml | Measure-Object -Maximum).Maximum }
@@ -1074,7 +1095,8 @@ function Drain-Queue {
                         Push-Event ([ordered]@{ t = "perm:auto"; title = $ttl
                             pattern = ("standing:" + $(if ($srule.site) { $srule.site } else { "?" })) })
                         Write-ConsentAudit $m.id "perm" $ttl "standing" 0 `
-                            $(if ($null -ne $spick) { "allow:$spick" } else { "standing-no-opt" }) $sbind
+                            $(if ($null -ne $spick) { "allow:$spick" } else { "standing-no-opt" }) $sbind `
+                            $tsrc $script:TaskGrant
                         try {
                             if ($null -ne $spick) {
                                 Send-Acp ([ordered]@{ jsonrpc = "2.0"; id = $m.id

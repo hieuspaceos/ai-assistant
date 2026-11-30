@@ -54,12 +54,19 @@ def resize_one(src, dst, maxw, eng):
 
 
 def main():
-    args = [a for a in sys.argv[1:] if not a.startswith("--")]
-    maxw = 1600
-    for a in sys.argv[1:]:
-        m = re.match(r"--max=(\d+)", a)
-        if m:
-            maxw = int(m.group(1))
+    maxw, args = 1600, []
+    it = iter(sys.argv[1:])
+    for a in it:                        # nhận cả --max=N lẫn --max N
+        if a.startswith("--max="):
+            m = re.match(r"--max=(\d+)", a)
+            if m:
+                maxw = int(m.group(1))
+        elif a == "--max":
+            n = next(it, "")
+            if n.isdigit():
+                maxw = int(n)
+        elif not a.startswith("--"):
+            args.append(a)
     if len(args) != 2:
         print(json.dumps({"ok": False,
                           "err": "nen-anh.py <src> <dst> [--max=N]"}))

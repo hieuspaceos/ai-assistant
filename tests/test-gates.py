@@ -51,6 +51,10 @@ OPEN_OK = {
     "/api/pick-folder":      "mở hộp chọn folder native (macOS osascript / Windows WinForms / Linux zenity) — chỉ trả path user tự chọn trong dialog; serialized + 1 dialog/lần, không ghi gì",
     "/api/reveal":           "`open -R`/`explorer /select,` = chỉ highlight, không thực thi file; path giới hạn dưới ~ + deny-list nhạy cảm như check-path",
     "/api/config":           "whitelist merge — chỉ key `terminal` (bool) + `language` (vi|en); spawn ttyd đi qua term-gate đòi mã kết nối, agent đã có mã nên không leo thang; reversible",
+    "/api/standing":         "xoá rule tự-làm = GIẢM quyền — agent xoá được cũng chỉ làm trợ lý hỏi nhiều hơn (fail-safe); thêm rule thì không qua endpoint này (chỉ qua tick card)",
+    "/api/habit/save":       "ghi habit vào walkthrough.json trong workspace/ — sanitize op whitelist + không chứa nội dung; chỉ là hint-data, execution vẫn qua mọi gate",
+    "/api/habit/fail":       "đếm fail + retire habit trong workspace/ — giảm độ tin công thức, fail-safe",
+    "/api/fs-op":            "macro không-tốn-não: write/move/delete siết trong perm_allows_write + path_sensitive + deny-entry (realpath trước so); delete → workspace/.trash hoàn tác được; tool op chỉ chạy tools/*.py whitelist + brain-deny + argv metachar + scrub_env — quyền ngang file-write não đã có trong vùng được cấp; mọi op ghi audit",
 }
 
 fail = False

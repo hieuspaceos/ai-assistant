@@ -169,15 +169,20 @@ def _lint_rule(r, fp, idx):
         return None, f"{fp}: rule {rid} thiếu why (lý do hiện cho học viên)"
     rule = {"id": rid[:60], "glob": glob[:200], "action": action,
             "why": why[:300]}
-    # self-test: ví dụ khai trong rule chạy qua matcher ngay lúc load
-    for ex in r.get("match") or []:
-        if not rule_match(glob, ex):
-            return None, \
-                f"{fp}: rule {rid} self-test gãy — '{ex}' phải khớp"
-    for ex in r.get("not_match") or []:
-        if rule_match(glob, ex):
-            return None, \
-                f"{fp}: rule {rid} self-test gãy — '{ex}' không được khớp"
+    # self-test: ví dụ khai trong rule chạy qua matcher ngay lúc load.
+    # Chấp nhận cả string đơn ("match": "rm -rf ~") — coerce thành list
+    # kẻo for-in lặp từng KÝ TỰ rồi báo self-test gãy khó hiểu.
+    for key in ("match", "not_match"):
+        exs = r.get(key) or []
+        if isinstance(exs, str):
+            exs = [exs]
+        for ex in exs:
+            hit = rule_match(glob, ex)
+            if (key == "match") != bool(hit):
+                want = "phải khớp" if key == "match" else \
+                    "không được khớp"
+                return None, \
+                    f"{fp}: rule {rid} self-test gãy — '{ex}' {want}"
     return rule, None
 
 

@@ -41,9 +41,14 @@ spec = importlib.util.spec_from_file_location(
 cb = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(cb)
 
-check(cb._money_lines("Chuyển 800k cho A") == [800.0], "money 800k → 800")
-check(cb._money_lines("trả 2 triệu tiền hàng") == [2000.0],
-      "money 2 triệu → 2000")
+check(cb._money_lines("Chuyển 800k cho A") == [800_000.0],
+      "money 800k → 800000đ")
+check(cb._money_lines("trả 2 triệu tiền hàng") == [2_000_000.0],
+      "money 2 triệu → 2000000đ")
+check(cb._money_lines("Chuyển 800.000 cho A") == [800_000.0],
+      "money 800.000 (dấu chấm ngăn cách nghìn) → 800000đ")
+check(cb._money_lines("trả 1,5 triệu") == [1_500_000.0],
+      "money 1,5 triệu → 1500000đ")
 check(cb._money_lines("gửi tin chào") == [], "không có tiền → []")
 
 utmp = tempfile.mkdtemp(prefix="st-unit-")
@@ -63,18 +68,21 @@ check(cb._standing_match({**bind, "value_hash": "zzz"},
                          "send-message")[0] is None, "hash khác → miss")
 check(cb._standing_match(None, "send-message")[0] is None,
       "bind None → miss")
-# cap: money-line trong target > cap → miss
+# cap: money-line trong target > cap → miss (cap đơn vị ĐỒNG)
 cb.save_json(cb.STANDING_FP, [
-    {"site": "bank.vn", "action": "pay", "cap": 500,
+    {"site": "bank.vn", "action": "pay", "cap": 500_000,
      "note": "x", "bind": {"host": "bank.vn", "target": "x",
                            "value_hash": "h1"},
      "created": 1, "use_count": 0}])
 r, _ = cb._standing_match({"host": "bank.vn", "target": "Chuyển 300k",
                            "value_hash": "h1"}, "pay")
-check(r is not None, "money 300 ≤ cap 500 → match")
+check(r is not None, "money 300k ≤ cap 500k → match")
 r, _ = cb._standing_match({"host": "bank.vn", "target": "Chuyển 800k",
                            "value_hash": "h1"}, "pay")
-check(r is None, "money 800 > cap 500 → miss")
+check(r is None, "money 800k > cap 500k → miss")
+r, _ = cb._standing_match({"host": "bank.vn", "target": "Chuyển 800.000",
+                           "value_hash": "h1"}, "pay")
+check(r is None, "money 800.000 > cap 500k → miss (format lẫn)")
 # có cap mà target không rút được money → miss (không verify được)
 r, _ = cb._standing_match({"host": "bank.vn", "target": "chuyển tiền",
                            "value_hash": "h1"}, "pay")
@@ -85,9 +93,9 @@ cb._standing_add({"kind": "pay", "title": "Chuyển 800k cho A",
                   "bind": {"host": "bank.vn", "target": "t",
                            "value_hash": "h9"}})
 rules = json.load(open(cb.STANDING_FP))
-check(len(rules) == 1 and rules[0]["cap"] == 800.0
+check(len(rules) == 1 and rules[0]["cap"] == 800_000.0
       and rules[0]["site"] == "bank.vn" and rules[0]["action"] == "pay",
-      f"standing_add ghi cap=800 + bind ({rules})")
+      f"standing_add ghi cap=800000 + bind ({rules})")
 cb._standing_add({"kind": "x", "title": "y",
                   "bind": {"host": "", "value_hash": ""}})
 check(len(json.load(open(cb.STANDING_FP))) == 1,
@@ -354,11 +362,11 @@ try:
         check(st == 200, f"lượt 4a: respond → {st}")
     t.join(8)
     rules = json.load(open(sfp))
-    r800 = [r for r in rules if r.get("cap") == 800.0]
-    check(bool(r800), f"rule 800k có cap=800 ({rules})")
+    r800 = [r for r in rules if r.get("cap") == 800_000.0]
+    check(bool(r800), f"rule 800k có cap=800000 ({rules})")
     for r in rules:
-        if r.get("cap") == 800.0:
-            r["cap"] = 500
+        if r.get("cap") == 800_000.0:
+            r["cap"] = 500_000
     json.dump(rules, open(sfp, "w"))
     t = prompt_bg()
     card = None

@@ -152,7 +152,8 @@ def lint(pack):
         tier = str(tr.get("tier") or "org-append")
         if tier not in TRUST_TIERS:
             raise ValueError(f"trust.tier lạ: {tier}")
-        if "managed_only" in tr                 and not isinstance(tr["managed_only"], bool):
+        if "managed_only" in tr \
+                and not isinstance(tr["managed_only"], bool):
             raise ValueError("trust.managed_only phải bool")
         # tier agent/user = kênh skill-thuần — pack mang bề mặt org là
         # caller vượt quyền → từ chối cả pack, không cắt phần
@@ -161,7 +162,8 @@ def lint(pack):
             if bad:
                 raise ValueError(
                     f"tier {tier} không được ghi bề mặt org: {bad[0]}")
-        if tier not in ("org-prepend", "org-append")                 and tr.get("managed_only"):
+        if tier not in ("org-prepend", "org-append") \
+                and tr.get("managed_only"):
             raise ValueError("chỉ pack org mới bật managed_only")
     for pat in pack.get("exec_allowlist") or []:
         pl = str(pat).strip()
@@ -314,6 +316,8 @@ def _write_skill_dir(sid, files):
     stage = os.path.join(root, ".stg-" + sid)
     dest = os.path.join(root, sid)
     shutil.rmtree(stage, ignore_errors=True)
+    os.makedirs(stage, exist_ok=True)   # files rỗng → stage vẫn tồn
+                                        # tại để os.replace không raise
     for fn, content in files.items():
         fp = os.path.join(stage, fn)
         os.makedirs(os.path.dirname(fp), exist_ok=True)
@@ -338,7 +342,8 @@ def _reconcile_managed(on, org):
         except OSError:
             return
         for sid in names:
-            if sid.startswith(".")                     or not os.path.isdir(os.path.join(sroot, sid)):
+            if sid.startswith(".") \
+                    or not os.path.isdir(os.path.join(sroot, sid)):
                 continue
             if _origin_of(sid, origins) != "user":
                 continue
@@ -415,7 +420,8 @@ def apply(pack):
     tier, managed_only = _pack_trust(pack)
     # tier user mà máy đang managed_only → skill bị cách ly ngay khi cài
     # (deny-by-default trên bề mặt org); reconcile ở cuối dọn nốt.
-    tag = ("pack:" + str(pack.get("org") or "?"))         if tier.startswith("org-") else tier
+    tag = ("pack:" + str(pack.get("org") or "?")) \
+        if tier.startswith("org-") else tier
     for sid, files in (pack.get("skills") or {}).items():
         _write_skill_dir(sid, files)
         _origin_set(sid, tag)
@@ -472,7 +478,8 @@ def apply(pack):
     pre = pack.get("rules_prepend_md") or ""
     loc = pack.get("rules_local_md") or ""
     if pre or loc:
-        body = pre.rstrip("\n") + "\n\n" + loc.lstrip("\n")             if pre and loc else pre or loc
+        body = (pre.rstrip("\n") + "\n\n" + loc.lstrip("\n")
+                if pre and loc else pre or loc)
         with open(os.path.join(DEVIN, "rules.local.md"), "w",
                   encoding="utf-8") as f:
             f.write(body)
@@ -509,6 +516,13 @@ def apply(pack):
     # độ quản lý (lint đã chặn tier khác khai managed_only)
     if tier in ("org-prepend", "org-append"):
         _reconcile_managed(managed_only, pack.get("org"))
+    else:
+        _mj = _jload(MANAGED_FP) or {}
+        if _mj.get("managed_only"):
+            # Pack non-org áp TRONG KHI máy đang managed: skill user
+            # vừa cài không được lọt vào skills/ (deny-by-default) —
+            # reconcile giữ flag + org gốc, không đổi chế độ
+            _reconcile_managed(True, _mj.get("org"))
     _jwrite(TRUST_FP, {"tier": tier, "managed_only": managed_only,
                        "org": pack.get("org"),
                        "pack_version": pack.get("pack_version"),

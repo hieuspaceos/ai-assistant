@@ -203,6 +203,8 @@ def run_checks(root=DEFAULT_ROOT, lang="vi"):
             t["brain_json_fix"].format(detail=f"(dòng {e.lineno})"))
     except OSError:
         b, cmd = {}, ""
+        add("brain", False, t["brain_ok"].format(cmd="?"),
+            t["brain_json_fix"].format(detail="(thiếu file)"))
     if cmd:
         _augment_brain_path(root)
         found = shutil.which(cmd)
