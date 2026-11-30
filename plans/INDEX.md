@@ -36,7 +36,7 @@ Vá consent + guard trước khi mọi tính năng khác đặt lên nó.
 - [~] **`261127-1900-consent-learns`** — consent học: bind-duyệt,
   standing "đừng hỏi lại", trust-tier pack, advisor, task.source.
   Thứ tự phase: **01 → 02 → 04 → 05 → 06 → 03** (sau harden-06).
-  Đang làm ph-01 (approval binding).
+  ph-01 done (c349544). Tiếp ph-02 standing.
 
 ## Đợt 3 — Song song / độc lập (làm khi rảnh, thứ tự tuỳ ý)
 
