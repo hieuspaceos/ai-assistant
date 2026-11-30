@@ -18,6 +18,25 @@ python3 tests/test-walkthrough.py  # schema + từ cấm của mọi walkthrough
 python3 tests/test-deny-parity.py  # BRAIN_CMD_DENY đồng nhất ở 5 file
 ```
 
+Sau khi đụng consent stack (chat-bridge đoạn `request_permission`,
+`standing.json`, org rules, advisor, `/api/respond`, `/api/emit-event`,
+`turn-state`, `consents.jsonl`):
+
+```bash
+python3 tests/test-consent-flow.py   # typed-yes, TTL perm_expired, interrupted
+python3 tests/test-approval-bind.py  # bind host+target+value_hash vào audit
+python3 tests/test-standing.py       # standing auto-pass + cap đồng + source
+python3 tests/test-task-source.py    # source/grant → audit, beacon ≠ user
+python3 tests/test-org-rules.py      # .devin/rules/*.json deny/ask + self-test
+python3 tests/test-advisor.py        # não phụ: verdict lên card, down→card vẫn hiện
+python3 tests/test-moweb-loop.py     # loop-gate ext-bridge + bind mismatch
+python3 tests/test-habit.py          # /api/habit save/fail → retired
+python3 tests/test-fs-op.py          # /api/fs-op vùng ghi + trash + tool whitelist
+python3 tests/test-permissions-schema.py  # deny + special-path + forward-compat
+python3 tests/test-trust-tier.py     # pack trust.tier + managed_only + origins
+python3 tests/test-skill-lint.py     # lint SKILL.md
+```
+
 Sau khi đụng phần fleet: `test-fleet.py` (collector thật + parity
 collector↔worker), `test-distribution.py` (ký→verify→apply→rollback),
 và `test-worker.py` (wrangler dev + D1 local — cần `worker/.dev.vars`;

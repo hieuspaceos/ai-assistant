@@ -28,6 +28,36 @@ việc lặp lại. Không có skill agent vẫn làm được — có skill th�
 - `/gom-skill` (`pack-skill` en) nén skill tự sinh để chia sẻ cho người
   khác cài vào `skill-packs` của họ.
 
+## Provenance — skill từ đâu tới (`skill-origins.json`)
+
+Mọi skill trong `.devin/skills/` có một `origin` — quyết định
+`managed_only` có được tắt nó không và portal hiển thị nguồn gốc:
+
+| origin | Nguồn |
+|---|---|
+| `pack:<org>` | Do config-pack của cty `<org>` cài qua `apply-pack` |
+| `base` | Repo-shipped — skill nằm trong `skill-packs/` (resolve bằng membership, không cần stamp) |
+| `bank` | Từ org skill bank (harvest/pull hai chiều) |
+| `agent` | Agent tự viết (skill `tao-cong-cu` tự stamp khi ghi) |
+| `user` | Fallback — skill có mặt nhưng không ai khai nguồn |
+
+`.devin/skill-origins.json` = `{<tên>: {origin, ts}}` — chỉ `pack:`/
+`bank`/`agent` cần ghi; `base` suy ra từ membership, `user` là fallback.
+
+**`managed_only`** (field `trust.managed_only` trong pack — chỉ tier
+`org-*` được bật): skill origin `user` bị **cách ly** sang
+`.devin/skills-off/` (move, hoàn tác được — pack sau tắt flag thì trả
+về). `/api/skills` vẫn liệt kê chúng với `disabled:true` + `reason`,
+slash-menu hiện mờ không gọi được. `base`/`pack:<org>`/`bank`/`agent`
+không bị đụng.
+
+**Trust tier** trong manifest pack (`trust.tier`) = quyền của **caller
+pack**, không phải độ tin của nội dung: `agent`/`user` chỉ được mang
+skills — pack còn ghi rules/allowlist/brain/bots… → reject cả pack
+(fail-closed, lint trước mọi ghi). `org-prepend`/`org-append` mới ghi
+được bề mặt org (`rules.local.md` — prepend đặt trước phần local, append
+đặt sau). Thiếu `trust` → mặc định `org-append` để pack cũ vẫn áp.
+
 ## SKILL.md contract
 
 ```yaml

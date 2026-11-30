@@ -94,6 +94,34 @@ extension = cánh tay trên trình duyệt · serve.py = file tĩnh.
   (`osascript display dialog`) do bridge spawn — nút "Đồng ý" HTTP bị
   chặn vì agent giả được Origin nhưng không exec/bấm được GUI ngoài
   sandbox; quyết định phát event `perm_done` đóng card trong chat.
+- **Consent pipeline** — mọi `session/request_permission` của não đi
+  qua một thứ tự cố định trước khi hiện card (card là chốt cuối, không
+  phải cửa duy nhất):
+  1. **Org rules** `.devin/rules/*.json` — glob so trên lệnh thật
+     (`rawInput.cmd`/`command` — title chỉ fallback): `deny` → trả lỗi
+     não + event `perm:deny`; `ask` → ép card kèm `why`. Luật cty thắng
+     tuyệt đối — exec allowlist/standing không nhảy qua được.
+  2. **Standing rules** `workspace/standing.json` — "lần sau đừng hỏi"
+     tick khi duyệt card → auto-pass khi khớp đủ site+action+
+     `value_hash` (bind của card: host + label + hash field ngữ nghĩa)
+     + cap tiền (đồng); chỉ task `source=="user"` — việc beacon/
+     schedule/watch không hưởng phê duyệt đứng của người.
+  3. **Task grant** — `grant` đi kèm `/api/prompt` (groundwork cho task
+     do bên thứ ba tạo), truyền vào audit.
+  4. **Exec allowlist** `.devin/exec-allowlist.json` — glob auto-duyệt
+     `perm:auto` (lọc metachar, match field lệnh thật).
+  5. **Card** — advisor lane (não phụ, xem mục 6) soi action trước khi
+     hiện card; `remember` → ghi standing rule.
+  Card hết TTL → `perm_expired` cho UI + lỗi JSON-RPC `-32800` cho não +
+  audit `expired` (không còn card treo/ não chờ vô hạn). Mọi quyết định
+  (button/typed-yes/standing/auto/expired) ghi một dòng vào
+  `.logs/consents.jsonl` kèm `who`/`bind`/`source`/`grant`/`decided`.
+- **Typed-yes + turn-state**: "đồng ý"/"gửi đi" gõ trong chat tính như
+  bấm nút khi đúng MỘT card còn hạn + Origin loopback ("ok"/"ừ" không
+  bao giờ tính → nudge bấm nút). `workspace/.turn-state.json` ghi
+  `running`/`done` mỗi lượt — bridge chết giữa lượt thì boot sau phát
+  event `err` + card `interrupted` khi quyết định duyệt cuối rơi vào
+  lượt chết (việc có thể đã chạy một phần — KHÔNG auto-retry).
 - Sandbox ghi file: chỉ `.html` dưới `workspace/`; tự tạo `.bak` trước
   khi ghi đè; "xoá bài" là move vào `workspace/.trash/` chứ không xoá
   hẳn. Chi tiết endpoint: `api-reference.md`.
@@ -164,6 +192,15 @@ extension = cánh tay trên trình duyệt · serve.py = file tĩnh.
   `CreateProcessWithLogonW` (`TroLy.AgentSpawn`, C# Add-Type) với
   stdio qua anonymous pipes + Job Object `KILL_ON_JOB_CLOSE`. Thiếu
   cred → spawn thường, degrade về policy-only kèm event cảnh báo.
+- **Advisor lane** (tuỳ chọn, chỉ `chat-bridge.py`): `brain.json` field
+  `advisor {cmd, args, timeout}` → não phụ rẻ chạy session ACP riêng,
+  bridge hỏi nó trước mỗi card gated (`_advisor_ask`, trong thread riêng
+  — não chính không chờ). Verdict `safe`/`worth_asking`/
+  `block_suggestion` + lý do một câu hiện ngay trên card (học viên biết
+  mình duyệt gì); advisor chết/unclear → card hiện bình thường, không
+  bao giờ chặn. Config sanitize ở `load_brain` (cmd qua cùng denylist
+  với não chính); đổi não chính giữ nguyên field advisor + respawn.
+  `.ps1` không có — degrade an toàn (ghi `PY_ONLY_OK` trong plan).
 - Agent gọi `POST :7684/api/browser` khi skill cần lái trình duyệt; gọi
   `POST :7682/api/save-page` khi viewer lưu trang clone.
 

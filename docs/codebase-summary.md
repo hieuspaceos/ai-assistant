@@ -17,16 +17,16 @@ Bản đồ file theo vai trò. Inventory thật: `git ls-files`.
 | File | Vai trò |
 |---|---|
 | `serve.py` / `serve.ps1` | Static server: chặn dotfiles, Host check chống rebinding, CSP `sandbox` opaque-origin `/workspace/`+`/intro/`, Range, keep-alive |
-| `chat-bridge.py` / `.ps1` | Chat portal ↔ não ACP (`brain.json` chọn não, `/api/brain` đổi nóng); API config/permissions/connections/secrets/save-page/skills/upload-paste; long-poll + prompt_lock + respond-gate + `/api/cancel` (nút ■ Dừng → `session/cancel`) + `/api/new-task` (nút ＋ Việc mới → `session/new`/respawn + marker `cleared` trong history); stderr não → `.logs/brain-stderr.log` + card lỗi dịch-allowlist; spawn não qua Seatbelt (macOS) |
+| `chat-bridge.py` / `.ps1` | Chat portal ↔ não ACP (`brain.json` chọn não, `/api/brain` đổi nóng); API config/permissions/connections/secrets/save-page/skills/standing/habit/fs-op/doctor/upload-paste; long-poll + prompt_lock + respond-gate + `/api/cancel` + `/api/new-task`; **consent pipeline** cho mọi `request_permission` của não: org rules `.devin/rules/*.json` (deny→trả lỗi não, ask→ép card) → standing rules `workspace/standing.json` (auto-pass khi khớp đủ site+action+value_hash+cap, chỉ task `source==user`) → task grant → exec allowlist → card; card TTL 600s (sweeper → `perm_expired` + lỗi JSON-RPC cho não + audit); typed-yes ("đồng ý" đúng-1-card đòi Origin); turn-state `workspace/.turn-state.json` + card `interrupted` khi restart giữa việc; mọi quyết định → `.logs/consents.jsonl`; advisor lane não phụ soi action trước card (`brain.json` field `advisor`, chỉ .py); stderr não → `.logs/brain-stderr.log` + card lỗi dịch-allowlist; spawn não qua Seatbelt (macOS) |
 | `term-gate.sh` / `.ps1` | Cửa gác giữa ttyd và não — đòi mã kết nối (từ `?arg=`) trước khi exec não; macOS bọc sandbox-exec. `.cmd` chỉ là forwarder không-arg (batch không đọc argv an toàn) |
 | `read-brain.ps1` | Đọc `brain.json` → in `cmd|terminal` ĐÃ validate (charset + deny-list) — `start.bat`/`chat-terminal.ps1` dùng chung, tránh expansion injection trong batch |
 | `gen-sandbox.py` | Sinh `.devin/agent.sb` từ `permissions.json` — whitelist write + deny-enumerate read + deny exec binary thoát-sandbox; `_grant_ok` re-validate từng grant lúc build (path_sensitive trên realpath + symlink-divergence) — enforcement point chặn TOCTOU |
-| `path_guard.py` | Policy đường dẫn nhạy cảm dùng CHUNG: `_SENSITIVE_DIRS`/`_SENSITIVE_ROOTS`, `path_sensitive` (two-way, case-insensitive, realpath), `rw_grant_ok` — chat-bridge kiểm lúc request/apply, gen-sandbox kiểm lúc phát quyền. Tên underscore bắt buộc (script gạch ngang import được); lọc `isabs` sau expanduser — entry không resolve được trên nền đó bị loại (Windows `~\…` trên POSIX và ngược lại) |
-| `cmd_deny.py` | Deny-list interpreter/exec-helper dùng CHUNG (`BRAIN_CMD_DENY` + version regex + first_token/pattern_cmd_denied) — chat-bridge validate cmd não, apply-pack lint, exec_allowed; mirror tay trong term-gate.sh/ps1 + read-brain.ps1 + chat-bridge.ps1 (drift bị `tests/test-deny-parity.py` bắt) |
+| `path_guard.py` | Policy đường dẫn nhạy cảm + loader `permissions.json` dùng CHUNG: `path_sensitive` (two-way, case-insensitive, realpath), `rw_grant_ok`, `resolve_special_path` (token `home`/`tmp`/`workspace`/`project-roots`), `load_perm_entries` (forward-compat — entry schema lạ gom vào `unknown`, warn một lần, không crash không ngầm-allow), `perm_denied` (entry `access:"deny"` thắng mọi allow), `perm_allows_write` — chat-bridge kiểm lúc request/apply, gen-sandbox kiểm lúc phát quyền. Tên underscore bắt buộc; lọc `isabs` sau expanduser |
+| `cmd_deny.py` | Deny-list interpreter/exec-helper dùng CHUNG (`BRAIN_CMD_DENY` + version regex + first_token/pattern_cmd_denied) — chat-bridge validate cmd não, apply-pack lint, exec_allowed; **+ org rules** `load_org_rules`/`org_rule_match`/`rule_match` cho `.devin/rules/*.json` (schema `{rules:[{id,glob,action,why,match,not_match}]}` — `why` bắt buộc, self-test `match`/`not_match` chạy lúc load); mirror tay trong term-gate.sh/ps1 + read-brain.ps1 + chat-bridge.ps1 (drift bị `tests/test-deny-parity.py` bắt) |
 | `setup-agent-user.ps1` | Windows sandbox (admin một lần): tạo user hạn chế `troly-agent`, ACL icacls tương đương Seatbelt, credential DPAPI → `.devin/agent-user.cred`; `chat-bridge.ps1` spawn não cross-user qua `CreateProcessWithLogonW` (`TroLy.AgentSpawn` + Job Object) — verify trên CI `test-windows` |
 | `launcher.py` | Supervisor của bản đóng gói (`troly`/`TroLyAI.exe`) — tự dựng `~/TroLyAI`, spawn 4 process; copy code theo `CODE_DIRS`/`CODE_FILES` (tests/ + scripts/ KHÔNG ship — bản cài nhẹ hơn ~150KB) |
 | `chat-terminal.ps1` | Chạy ttyd theme sáng font lớn (Windows), qua term-gate |
-| `ext-bridge.py` | HTTP `/api/browser` ↔ WS extension — lái trình duyệt thật; WS auth trước handshake, cap 64MB |
+| `ext-bridge.py` | HTTP `/api/browser` ↔ WS extension — lái trình duyệt thật; WS auth trước handshake, cap 64MB; **loop-gate**: đếm action lặp y-hệt (per tab+action+bind) → `loop_detected` sau ngưỡng; action mang `bind` re-check trước khi chạy (lệch card → `warn` `bind_mismatch` + trả lỗi); emit-event qua `/api/emit-event` với `source:"beacon"` |
 | `install-brain.py` / `.ps1` | Cài não một nút cho preset `auto:true`: Gemini = portable Node pin-sha256 vào `DATA/node` + `npm i -g` (không cần admin), Devin = installer chính thức; gọi qua `POST /api/install-brain`, tiến trình poll bằng GET cùng path |
 | `ensure-deps.py` | Tạo `.venv/` RIÊNG trong folder dữ liệu + pip các gói skill cần (openpyxl, python-docx) — idempotent, launcher gọi nền mỗi boot; không đụng Python hệ thống (tránh "externally-managed-environment") |
 | `scene-player.html` | Player cho `scene.json` (demo có điều khiển) — pipeline media dormant, luồng tool mặc định không dùng |
@@ -35,8 +35,9 @@ Bản đồ file theo vai trò. Inventory thật: `git ls-files`.
 | `collector.py` | Trung tâm fleet (3 tier cùng code): pairing + approve/revoke + repair (re-pair máy approved → cờ `repair`, cấp lại key qua `pending_key` — migration v2), license check, dashboard, store `releases/` + `packs/` phát xuống, mirror upstream 6h. Khoá 3 tầng: `beacon_secret`/`admin_key` per-org, `telemetry.key` chỉ org-ping, `vendor_read_key` rollup-only + `release_key` upload release |
 | `update.py` | Máy kéo release: manifest no-redirect → sha256 + ed25519 (`ed25519.py` vendored, `vendor-pubkey`) → stage `.devin/update-stage/` → launcher apply + rollback |
 | `ed25519.py` + `vendor-pubkey` | Pure-Python ed25519 vendored (update.py verify sig release — không phụ thuộc pip) + pubkey của vendor; `TROLY_VENDOR_PUBKEY` override cho test |
-| `apply-pack.py` | Áp config-pack cty vào `.devin/` — lint exec_allowlist, permissions/exec_allowlist chỉ máy mới, rules.local.md |
-| `content_guard.py` | Lớp ranh giới: wrap UNTRUSTED (sanitize marker + NFKC fold + id hash), detect_injection advisory, scrub_env allowlist spawn, exec_allowed glob |
+| `apply-pack.py` | Áp config-pack cty vào `.devin/` — lint exec_allowlist, permissions/exec_allowlist chỉ máy mới, rules.local.md; **`trust.tier` = caller-scoped authority** (`org-prepend`/`org-append`/`agent`/`user`, thiếu → `org-append`): tier `agent`/`user` chỉ được mang skills — pack còn viết rules/allowlist/brain… → reject cả pack; `managed_only` (chỉ org) cách ly skill origin `user` sang `.devin/skills-off/` (reversible); `rules_prepend_md` compose trước `rules_local_md`; provenance ghi `.devin/skill-origins.json` (`pack:<org>`/`bank`/`agent`) — resolve fallback `user`; fail-closed: lint trước, skill ghi qua staging dir |
+| `content_guard.py` | Lớp ranh giới: wrap UNTRUSTED (sanitize marker + NFKC fold + id hash + **strip LLM special tokens** `<|im_start|>`/`[INST]`/`<<SYS>>`…), detect_injection advisory, scrub_env allowlist spawn, exec_allowed glob |
+| `doctor.py` | Checklist sức khỏe read-only → `GET /api/doctor` — brain.json/deps/quyền/tokens, nhãn vi/en theo `config.language`, JSON hoặc text |
 | `backup.py` | Snapshot `.devin/`+`workspace/` trước update/pack-apply — giữ 5 bản |
 
 ## tests/ — test suite (stdlib, KHÔNG ship vào bản cài)
@@ -53,8 +54,21 @@ Bản đồ file theo vai trò. Inventory thật: `git ls-files`.
 | `test-worker.py` | Integration worker: `wrangler dev` + D1 local — bootstrap lock, login/session, orgs+license HMAC, cross-org 403/404, rotate-secret, audit, last-master lock |
 | `test-distribution.py` | GATE plan 2: ký→verify→stage→apply pack→rollback hermetic |
 | `test-content-guard.py` | GATE plan 6: wrap byte-shape, sanitize, fold+detect, allowlist, scrub, live /api/emit-event |
+| `test-consent-flow.py` | consent-harden ph-06: typed-yes (đúng-1-card + Origin), turn-state, `interrupted` card, TTL `perm_expired`, consents.jsonl |
+| `test-approval-bind.py` | consent-learns ph-01: `_perm_bind` (host+target+value_hash), audit row mang bind |
+| `test-standing.py` | ph-02: standing rule → auto-pass `who=standing`, cap đơn vị đồng, source≠user thì không hưởng |
+| `test-advisor.py` | ph-03: verdict parser + `load_brain` sanitize advisor + live card kèm advice, advisor down/unclear → card vẫn hiện |
+| `test-task-source.py` | ph-06: `source`/`grant` vào audit + `user_msg`, beacon không hưởng standing, restart `interrupted` |
+| `test-org-rules.py` | `.devin/rules/*.json`: glob deny/ask, why bắt buộc, self-test match/not_match |
+| `test-trust-tier.py` | ph-04: tier reject vượt quyền, managed_only quarantine+restore, origin resolve, rules_prepend |
+| `test-habit.py` | ph-05: `/api/habit/save` sanitize (không text), `/api/habit/fail`×3 → retired walkthrough+manifest |
+| `test-fs-op.py` | `/api/fs-op`: vùng ghi `perm_allows_write`, delete→.trash, tool whitelist + denylist argv |
+| `test-permissions-schema.py` | permissions.json: deny entries, special-path tokens, forward-compat unknown |
+| `test-skill-lint.py` | `tools/skill_lint.py` — lint SKILL.md (strict mới / advisory shipped) |
+| `test-moweb-loop.py` | ext-bridge loop-gate: action lặp → `loop_detected`, bind mismatch → lỗi |
 | `test-agent-spawn.ps1` | Smoke test S4 (Windows, cần admin): compile C# AgentSpawn nhúng trong chat-bridge.ps1 → spawn cross-user `troly-agent` → verify deny-read + ACL |
 | `test-fakebrain.cs` | Não ACP giả cho CI S4 (build thành fakebrain.exe): trả initialize/session/new + echo `pong:<user>` — chứng minh não chạy dưới troly-agent thật |
+| `fixtures/` | Não/ACP giả dùng chung cho live tests (standing/advisor/task-source) |
 
 ## scripts/ — build, ký, release (KHÔNG ship vào bản cài)
 
@@ -111,6 +125,11 @@ Bản đồ file theo vai trò. Inventory thật: `git ls-files`.
 | Đường | Vai trò |
 |---|---|
 | `skills/<tên>/SKILL.md` | Skill đang active — onboarding copy từ skill-packs |
+| `skills-off/` | Skill origin `user` bị cách ly khi pack `managed_only` áp — trả về `skills/` khi flag tắt |
+| `skill-origins.json` | Provenance `{sid:{origin,ts}}` — pack:`<org>` / `bank` / `agent` / `user`; `/api/skills` + managed_only resolve theo đây |
+| `managed-mode.json` | `{managed_only}` cờ do pack org bật — nguồn quyết định quarantine |
+| `rules/*.json` | Luật công ty — glob deny/ask so lệnh thật TRƯỚC mọi shortcut consent (loader trong `cmd_deny.py`) |
+| `exec-allowlist.json` | Glob auto-duyệt — lọc metachar, match trên field lệnh thật |
 | `skill-packs/vi/` | 21 skill tiếng Việt (/phong-van /huong-dan /doc-zalo /tao-cong-cu …) |
 | `skill-packs/en/` | 21 skill English tương ứng (/interview /guide /read-zalo /make-tool …) |
 | `skill-packs/recipes/` | `<lang>.json` — recipes sidebar theo ngôn ngữ, `/api/setup` ghi vào manifest |
@@ -122,7 +141,9 @@ Bản đồ file theo vai trò. Inventory thật: `git ls-files`.
 `walkthrough.json` — schema màn hướng dẫn tương tác (16 step kinds:
 say/prompt/input/choice/pick-file/open-url/wait-perm/wait-run/auto/
 spotlight/open/watch/download/check/copy/done + cond/optional/
-then_probe/media). `lesson.md` — khung guide.md (bản đọc của
+then_probe/media) + field `habit {steps:[{op,target_label,host}],
+fail_count, retired}` — gợi ý thứ tự cho guided replay, KHÔNG phải
+macro. `lesson.md` — khung guide.md (bản đọc của
 walkthrough). `exercise.md`/`video-script`/`slide-deck.html` giữ lại
 cho slide-builder/video-builder — luồng mặc định không dùng.
 
@@ -146,6 +167,9 @@ prompt-optional + wait-run lặp gánh lượt hỏi lẻ giữa run.
 | `connections.json` | Trạng thái kết nối app/web + field bí mật (`secret:true`) |
 | `manifest.json` | Danh sách công cụ — portal đọc để render |
 | `tool-XX-<slug>/` | Một công cụ: walkthrough.json + guide.md — công cụ sinh trước đợt rework có thể kèm slides.html/video.mp4/exercise.md |
+| `standing.json` | Standing rules "đừng hỏi lần sau" `[{site, action, cap, note, bind, created, use_count}]` — auto-pass khớp đủ bind+cap, chỉ `source=="user"` |
+| `.turn-state.json` | `{state: running|done, run_id, ts}` — lượt cuối còn running khi bridge chết → restart báo `interrupted` |
+| `.trash/` | Đích của mọi thao tác "xoá" (lesson qua `/api/delete-lesson`, fs-op `delete`) — hoàn tác được |
 | `clone-work/<site>/` | Số liệu đo mỗi site clone: ref-dom, ref-styles, ref-css/, ref-assets, ref-shot-*, ref-states.md, tokens.md |
 | `trang-*.html` | File clone thành phẩm (mở trong clone-view hoặc trực tiếp) |
 
@@ -197,7 +221,8 @@ Kế hoạch nhiều phase đã/thực thi — mỗi folder `YYMMDD-HHMM-<tên>/
 - `tools/apply-pack.py` — áp pack cty: skills/bots/connections/workflows/
   rules/permissions + `devin_files` (whitelist mcp_config*.json —
   env-allowlist cố ý ngoài whitelist vì nó un-scrub env) +
-  `mycourse_files` (chỉ máy mới).
+  `mycourse_files` (chỉ máy mới); `trust.tier` giới hạn quyền của caller
+  pack + `managed_only` cách ly skill user + `skill-origins.json`.
 - `tools/content_guard.py` — bọc UNTRUSTED cho nội dung ngoài, sanitize,
   detect_injection, scrub_env; exec allowlist đọc `.devin/exec-allowlist.json`.
 - `scripts/build-release.sh`, `sign-release.py`, `build-ext.sh`,
@@ -210,4 +235,7 @@ Kế hoạch nhiều phase đã/thực thi — mỗi folder `YYMMDD-HHMM-<tên>/
 - Test (`tests/`): test-fleet, test-worker, test-distribution,
   test-content-guard, test-packs, test-gates, test-parity, test-bridges,
   test-walkthrough, test-deny-parity, test-agent-spawn.ps1
-  (+ test-fakebrain.cs build cho CI Windows).
+  (+ test-fakebrain.cs build cho CI Windows); consent stack:
+  test-consent-flow, test-approval-bind, test-standing, test-advisor,
+  test-task-source, test-org-rules, test-trust-tier, test-habit,
+  test-fs-op, test-permissions-schema, test-skill-lint, test-moweb-loop.

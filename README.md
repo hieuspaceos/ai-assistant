@@ -52,6 +52,13 @@ query string (Cloudflare caches by URL).
    assistant mentions get a 📂 chip to reveal them in Finder/Explorer,
    and brain crashes surface as friendly error cards (raw stderr goes
    to `.logs/brain-stderr.log`, never to the chat).
+   Permission cards have a 10-minute TTL (an expired card greys out and
+   tells the brain it timed out — nothing hangs forever), a **"don't
+   ask again"** checkbox that builds a *standing rule* auto-approving
+   the exact same action next time, and accept the typed phrase
+   "đồng ý" as a button press (only when exactly one card is open — a
+   bare "ok" never counts). If the bridge restarts mid-task, the chat
+   says so instead of silently losing the pending work.
 5. The agent asks: which tools do you use? What repetitive work eats
    your time? → drafts a plan → the learner approves it.
 6. For each pain point it packages a **tool**: a new skill
@@ -75,6 +82,12 @@ The assistant isn't locked to one AI vendor — the brain is **any agent
 CLI that speaks ACP** (JSON-RPC over stdin/stdout). `brain.json` at the
 project root records the active brain: `cmd`+`args` = the command that
 starts ACP mode (chat), `terminal` = the command for Terminal mode.
+An optional `advisor {cmd, args, timeout}` field points at a second,
+cheaper brain that reviews every gated action *before* the card is
+shown — its verdict ("safe" / "worth_asking" / "block_suggestion" +
+one-line reason) lands on the card so the learner knows what they're
+approving. The advisor never blocks anything itself; if it's down or
+unclear the card shows normally.
 
 - Onboarding presets: **Devin** (`devin acp`), **Gemini**
   (`gemini --acp`), **OpenCode**, **Goose** — native ACP; **Codex** and
@@ -171,28 +184,29 @@ ai-assistant/
 ├── brain.json                 # active brain — an ACP-speaking agent CLI (change in onboarding / ⚙ Settings, default devin)
 ├── start.bat / start.sh       # launcher: chat-bridge (7682) + ttyd via term-gate (7681) + ext-bridge (7684) + portal (8080) + open browser
 ├── tools/serve.ps1            # pure-PowerShell static server: dotfile block, CSP on course pages, Range (serve.py on macOS/Linux — + Host check, keep-alive)
-├── tools/ext-bridge.py        # extension bridge: HTTP API for the agent + token-authed WS for the extension (7684)
-├── tools/chat-bridge.ps1      # browser ↔ ACP brain bridge: long-poll, respond-gate, prompt lock; on Windows also spawns the brain under the restricted `troly-agent` user (CreateProcessWithLogonW + NTFS ACL — set up once via setup-agent-user.ps1); .py on macOS/Linux spawns under Seatbelt
+├── tools/ext-bridge.py        # extension bridge: HTTP API for the agent + token-authed WS for the extension (7684); loop-gate counts repeated identical actions → "loop_detected", action `bind` re-checked against the card
+├── tools/chat-bridge.ps1      # browser ↔ ACP brain bridge: long-poll, respond-gate, prompt lock + consent pipeline (org rules → standing rules → task grants → exec allowlist → card; typed-yes; 10' card TTL; advisor lane; consents.jsonl audit); on Windows also spawns the brain under the restricted `troly-agent` user (CreateProcessWithLogonW + NTFS ACL — set up once via setup-agent-user.ps1); .py on macOS/Linux spawns under Seatbelt
 ├── tools/term-gate.*          # gate between ttyd and the brain — requires the connection code before exec (.sh/.ps1 — the .cmd is only an arg-less forwarder since batch can't read argv safely)
 ├── tools/read-brain.ps1       # validated brain.json read (charset + deny-list) shared by start.bat + chat-terminal.ps1
-├── tools/gen-sandbox.py       # generates .devin/agent.sb from permissions.json — macOS enforcement (re-validates each grant at profile build: path_sensitive + symlink-divergence + rw_grant_ok)
-├── tools/path_guard.py        # sensitive-path policy shared by chat-bridge (request/apply checks), gen-sandbox and apply-pack (enforcement) — underscore name required so hyphenated scripts can import it
-├── tools/cmd_deny.py          # interpreter/exec-helper deny-list (BRAIN_CMD_DENY + version regex + first_token/pattern_cmd_denied) shared by chat-bridge, apply-pack lint and exec_allowed
+├── tools/gen-sandbox.py       # generates .devin/agent.sb from permissions.json — macOS enforcement (re-validates each grant at profile build: path_sensitive + symlink-divergence + rw_grant_ok + deny entries)
+├── tools/doctor.py            # read-only health checklist → GET /api/doctor (lang-aware vi/en, JSON)
+├── tools/path_guard.py        # sensitive-path policy + permissions.json loading shared by chat-bridge (request/apply checks), gen-sandbox and apply-pack: path_sensitive, rw_grant_ok, special-path tokens (home/tmp/workspace/project-roots), access:deny entries, forward-compat unknown bucket — underscore name required so hyphenated scripts can import it
+├── tools/cmd_deny.py          # interpreter/exec-helper deny-list (BRAIN_CMD_DENY + version regex + first_token/pattern_cmd_denied) + org-rule loader/linter for `.devin/rules/*.json` — shared by chat-bridge, apply-pack lint and exec_allowed
 ├── tools/launcher.py          # supervisor inside the packaged binary — builds ~/TroLyAI, spawns all processes
 ├── tools/chat-terminal.ps1    # ttyd launcher, light theme + large font (Terminal mode)
 ├── tools/beacon.py/.ps1       # fleet beacon — push-only snapshot 15' → collector (fleet machines only)
 ├── tools/collector.py         # fleet collector: pairing/approve/revoke/repair, license check, dashboard, release+pack store
 ├── tools/update.py            # pull signed release: no-redirect → sha256 → ed25519 → stage → apply at boot + rollback
-├── tools/apply-pack.py        # apply org pack (skills/workflows/rules) — lint pack phía máy: exec_allowlist first-token deny, open_url http(s)-only, drive/env paths, permissions_template qua path_guard; never overrides consent
+├── tools/apply-pack.py        # apply org pack — trust.tier is caller-scoped authority: agent/user tier may only carry skills (a pack writing rules/allowlist/brain is rejected whole); org tiers also get managed_only (quarantine user-installed skills → .devin/skills-off/, reversible) + rules_prepend_md; every applied skill stamped in .devin/skill-origins.json
 ├── scripts/make-license.py      # vendor: sign license.json (HMAC org|seats|expiry|issued)
 ├── scripts/sign-release.py      # vendor: sign release offline — uses tools/ed25519.py + tools/vendor-pubkey (private key never in repo)
 ├── scripts/sign-macos.sh + entitlements.plist  # macOS: codesign Developer ID (hardened runtime) + notarytool --wait + quarantine verify — CI gọi cùng bước, keychain profile troly-notary
 ├── tools/backup.py            # snapshot .devin/ + workspace/ before update/pack-apply
-├── tools/content_guard.py     # UNTRUSTED-content wrapper, injection detect, env allowlist scrub
+├── tools/content_guard.py     # UNTRUSTED-content wrapper (+ LLM special-token strip), injection detect, env allowlist scrub
 ├── tools/install-brain.py/.ps1 # one-button brain install for auto:true presets (Gemini=portable Node, Devin=installer)
 ├── tools/ensure-deps.py        # private .venv in the data dir for skill deps (openpyxl, python-docx) — idempotent, runs at boot
 ├── tools/render-video.py + scene-player.html + tts-vieneu.py  # dormant media pipeline (kept for later — the default tool flow doesn't use it)
-├── tests/test-*.py            # stdlib smoke tests: bridge endpoints, .py↔.ps1 parity, fleet lifecycle, worker 2-tier, packs sync, walkthrough schema
+├── tests/test-*.py            # stdlib smoke tests: bridge endpoints, .py↔.ps1 parity, fleet lifecycle, worker 2-tier, packs sync, walkthrough schema, consent stack (standing/advisor/task-source/typed-yes), org rules, trust tiers, habit, fs-op
 ├── worker/                    # port of collector.py → Cloudflare Workers + D1 + R2 (hosted tier, /fleet/)
 ├── collector-web/             # fleet dashboard: login (account or admin key) + role-based tabs
 ├── deploy/                    # company install kit: install.ps1/sh, DEPLOY.md, force-install.md, vendor-infra.md
@@ -207,6 +221,9 @@ ai-assistant/
 ├── tests/test-walkthrough.py  # validator: kinds/fields/{{var}}/cond/media exists/banned words — generator must run it
 ├── .devin/
 │   ├── skills/                # active skills — copied from skill-packs by onboarding
+│   ├── skills-off/            # quarantined user skills while a managed_only pack is active (moved back when it lifts)
+│   ├── skill-origins.json     # skill provenance: pack:<org> / base / bank / agent / user
+│   ├── rules/                 # company rules *.json — glob deny/ask enforced before every consent shortcut
 │   ├── skill-packs/
 │   │   ├── vi/                # Vietnamese skills (/phong-van /huong-dan /doc-zalo /clone-trang …)
 │   │   ├── en/                # English skills (/interview /guide /read-zalo /clone-page …)
@@ -215,7 +232,7 @@ ai-assistant/
 │       ├── slide-builder.md   # subagent that builds slides.html — kept for later, not called by default
 │       └── video-builder.md   # subagent: shooting script + video.mp4 — kept for later, not called by default
 ├── extension/                 # "Trợ Lý AI" MV3 extension — drives the real browser
-└── workspace/                 # the personalized course + config/permissions/connections + clone-work/<site>/ (gitignored — local DOM refs)
+└── workspace/                 # the personalized course + config/permissions/connections + standing.json ("don't ask again" rules) + .turn-state.json + .trash/ + clone-work/<site>/ (gitignored — local DOM refs)
 ```
 
 ## Design philosophy
@@ -233,12 +250,21 @@ ai-assistant/
   announces before touching files, works on copies, blocks pasted
   secrets. Belt-and-suspenders on top: every bridge requires the
   connection code, Terminal mode asks for it again inside the shell
-  (`term-gate`), permission cards only accept live pending requests
-  with a loopback `Origin` — both the internal consent cards and the
-  brain's own ACP permission cards (the agent can't self-approve: on
-  macOS the "Allow" button lives in a native OS dialog the
-  sandboxed agent can't fake or click), "delete lesson" moves the
-  folder to `workspace/.trash/` so a misclick is recoverable,
+  (`term-gate`), and **every gated action funnels through one consent
+  pipeline** in the bridge — company rules in `.devin/rules/` deny or
+  force-ask first (org trumps everything), then *standing rules*
+  auto-approve only the exact action the learner ticked "don't ask
+  again" on (same host + same bound values, within the same money cap),
+  then the exec allowlist — anything left gets a card. Cards only
+  accept live pending requests with a loopback `Origin` — both the
+  internal consent cards and the brain's own ACP permission cards (the
+  agent can't self-approve: on macOS the "Allow" button lives in a
+  native OS dialog the sandboxed agent can't fake or click). Every
+  decision — button, typed "đồng ý", auto-pass, expiry — is appended
+  to `.logs/consents.jsonl` with who decided, what, and which task
+  `source` asked for it. "Delete lesson" moves the folder to
+  `workspace/.trash/` so a misclick is recoverable; `permissions.json`
+  also accepts `access:"deny"` entries that override every grant,
   course/clone pages run sandboxed to an opaque origin (can't read the connection code or frame the portal), and on macOS the
   brain runs inside a Seatbelt sandbox generated from
   `permissions.json` — write-allowlist (`workspace/` only) plus hard

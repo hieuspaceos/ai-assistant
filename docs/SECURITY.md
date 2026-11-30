@@ -134,6 +134,65 @@ extension) mất hiệu lực — extension tự pair lại khi portal mở bằ
 | Não treo giữa lượt → chat kẹt 409 | **Watchdog lượt**: não sống nhưng không trả `done`/`err` quá `TROLY_TURN_TIMEOUT` (mặc định 1200s) → bridge báo lỗi "kẹt" cho học viên rồi giết process — prompt tiếp theo đi đường `spawn_brain` self-heal. `.py` dùng `threading.Timer` + `turn_gen` chống timer cũ giết nhầm lượt mới; `.ps1` đơn luồng nên check theo mỗi request tick |
 | Não bị injection → đọc/ghi file ngoài quyền | macOS: não chạy trong Seatbelt (`agent.sb` — **write-allowlist**: chỉ `workspace/`, `.devin/skills/`, `.logs/`, tmp — mọi thứ khác deny theo default; deny-write tường minh 4 JSON điều khiển; **deny `process-exec` + `file-read*`** cho binary thoát-sandbox — `open`/`launchctl`/`crontab`/`at*` (spawn/job chạy NGOÀI sandbox), `security` (keychain), `pbcopy`/`pbpaste` (clipboard — thêm deny mach-lookup pasteboard), `screencapture`, `automator`, `osascript`, `tmutil`; đọc chỉ vùng được phép, `network-bind` deny, `bridge.token` deny-ghi, secrets deny-đọc). Residual: `network-outbound` mở (não cần gọi LLM API) → exfil data đã đọc hợp lệ vẫn được; dir user mới tạo giữa 2 lần regen đọc được (deny enumeration là snapshot); **hardlink bypass**: `ln`/`os.link` từ file deny-read vào `workspace/` rồi đọc qua path được phép — giới hạn cố hữu của Seatbelt path-based (BSD `link(2)` không yêu cầu quyền đọc nguồn; Windows NTFS không bị vì ACL bám inode chứ không bám path); extension/browser session nằm NGOÀI sandbox theo bản chất — kênh đó trông vào lớp duyệt + consent gate. **Windows (sau `setup-agent-user.ps1`, admin một lần):** não spawn dưới user hạn chế `troly-agent` qua `CreateProcessWithLogonW` (`TroLy.AgentSpawn` trong `chat-bridge.ps1` — anonymous pipes đưa stdio ACP, Job Object `KILL_ON_JOB_CLOSE` để kill cả cây + chống process mồ côi khi bridge chết). ACL tương đương Seatbelt: RX toàn project; ghi chỉ `workspace/`+`.devin/skills/`+`.logs/`; deny-write `tools/`/`web/`/`extension/`/`.git/`/`brain.json`/4 JSON điều khiển/`bot.md`; deny `secrets.local.json`/`mcp_config.local.json`/`.devin/agent-user.cred`; `bridge.token` đọc được nhưng deny-ghi; thư mục binary + config của não đang chọn được grant RX (CLI cần config chủ để chạy — y hệt macOS nơi agent cùng user). Residual: chưa chạy setup → cred vắng → spawn thường (degrade về policy + event cảnh báo); quyền folder **mới** chỉ enforce sau khi chạy lại setup (permissions.json cập nhật ngay nhưng ACL chưa kịp); mạng mở → exfil như macOS |
 
+## Consent stack — card không phải cửa duy nhất
+
+Mọi `session/request_permission` của não đi qua **một thứ tự cố định**
+trước khi hiện card — mỗi lớp có thể trả lời luôn, card chỉ là chốt
+cuối:
+
+```
+org rules (.devin/rules/*.json)   deny → lỗi não + perm:deny · ask → ép card
+        ↓
+standing rules (standing.json)    khớp đủ bind + cap + source==user → auto-pass
+        ↓
+task grant (/api/prompt grant)    groundwork — truyền vào audit
+        ↓
+exec allowlist                    glob khớp lệnh thật → perm:auto
+        ↓
+advisor (não phụ, tuỳ chọn)       verdict hiện trên card, không chặn
+        ↓
+CARD                              button / typed-yes / hết TTL
+```
+
+- **Org rules**: `{"rules":[{id,glob,action:"deny"|"ask",why,match,
+  not_match}]}` — `why` bắt buộc (hiện lý do cho học viên), self-test
+  `match`/`not_match` chạy lúc load (rule fail ví dụ chính nó → bỏ +
+  warn một lần/boot). Đọc file mỗi request — admin sửa rule có tác dụng
+  ngay. Rule trên máy học viên > mọi shortcut — standing/allowlist
+  không được nhảy qua `deny`.
+- **Standing rules** — "lần sau đừng hỏi": tick + duyệt → ghi
+  `{site, action, cap, bind, created, use_count}` vào
+  `workspace/standing.json`. Auto-pass chỉ khi khớp đủ site+action+
+  `value_hash` + mọi mệnh giá trong title ≤ cap (đơn vị **đồng** —
+  parser theo convention VN: `.` ngăn-cách-nghìn, `,` thập phân).
+  Bind = host + target-label + sha256-16 của title+rawInput — cùng
+  "đăng bài lên Zalo" nhưng target khác thì KHÔNG khớp. Chỉ áp khi
+  `task.source=="user"` — task do beacon/schedule/watch khởi động
+  không hưởng phê duyệt đứng của người. Dedupe theo `value_hash` (tick lại việc y
+  hệt → ghi đè, không nhân đôi). Thêm rule chỉ qua tick-card;
+  `POST /api/standing` xoá = giảm quyền → không gate.
+- **Card TTL 600s** — hết hạn: `perm_expired` (UI xám card), lỗi
+  JSON-RPC `-32800` cho não (không chờ vô hạn), audit `expired`.
+- **Typed-yes**: fold "đồng ý"/"gửi đi"/"duyệt"/"cho phép" + đúng MỘT
+  card còn hạn + Origin loopback = bấm nút. Nhóm ambiguous
+  ("ok"/"ừ"/"được"…) → `warn` nhắc bấm nút, không bao giờ tính — não
+  không thể tự gõ "đồng ý" duyệt chính nó vì vẫn cần Origin trình duyệt.
+- **Audit** `.logs/consents.jsonl` — append-only, mọi quyết định một
+  dòng TRƯỚC khi forward: `{audit_id, action, summary≤200, who, at,
+  decided, result≤80, source, bind?, grant?, advisor?}`. `who` ∈
+  `button`/`typed-yes`/`standing`/`auto`/`expired`/`macro`. `grant`
+  giữ `{created_by, grant_scope, expires}` của task. Audit hỏng không
+  được giết consent flow (try/catch trọn).
+- **Restart**: `workspace/.turn-state.json` `running`/`done` mỗi lượt —
+  bridge chết giữa lượt → boot sau báo `err`; quyết định `allow:*`
+  cuối cùng nằm trong lượt chết → card `interrupted` kèm tóm tắt việc
+  ("có thể đã chạy một phần — kiểm tra trước khi nhờ lại"). Cố ý
+  KHÔNG auto-retry lượt chết.
+- **`task.source`**: `/api/prompt` whitelist `user`/`schedule`/`watch`/
+  `suggestion`/`beacon` (lạ → `user`) — khai bởi server từ body prompt, não tự xưng
+  trong `toolCall.source` chỉ là fallback; `source` đi vào `user_msg`
+  event + mọi audit row của lượt.
+
 ## Fleet / collector — biên mới NGOÀI loopback
 
 `tools/collector.py` là server đầu tiên bind `0.0.0.0` (LAN/hosted) —
@@ -189,8 +248,17 @@ không cầm vendor key) — ghi kỹ trong `docs/decision-log.md`.
 
 ```json
 {"folders": [{"path": "~/Downloads/anh-thang-11",
-              "access": "read" | "read-write", "note": "..."}]}
+              "access": "read" | "read-write" | "deny", "note": "..."}]}
 ```
+
+- `access:"deny"` — cấm tuyệt đối, **thắng mọi allow** ở mọi điểm enforce
+  (bridge request/apply, fs-op, check-path oracle, profile Seatbelt emit
+  deny carve-out): cấm một folder con trong vùng đã grant mà không phải
+  gỡ grant cha. Deny mới thêm sau khi card đã phát vẫn bắt lúc apply.
+- Path nhận token trừu tượng `home`/`tmp`/`workspace`/`project-roots`
+  (+ suffix — `home/.env`), resolve tại executor; entry schema-lạ
+  (access lạ/field lạ từ phiên bản mới hơn) gom vào `unknown` — không
+  crash, không ngầm thành allow, warn một lần.
 
 - Luôn được phép (không cần liệt kê): `workspace/`, `ai-assistant/` và
   folder con.
@@ -284,7 +352,11 @@ vẫn kẹp.
   chặn cuối cho mọi lệnh ngoài list.
 - `POST /api/emit-event`: endpoint nội bộ cho bridge/tool phát event
   phụ vào event stream — whitelist type (`inj_suspect`, `perm:auto`,
-  `env_scrub`, `pack_applied`, `update_applied`), vẫn cần bridge token.
+  `env_scrub`, `loop_detected`, `warn`), field lọc qua whitelist +
+  `source` (mặc định `beacon`), vẫn cần bridge token. `err` CỐ Ý không
+  nhận — broadcast `err` clear toàn bộ card đang mở + mark lượt done;
+  `pack_applied`/`update_applied` cũng không nhận (agent tự báo giả
+  "đã update" được — audit-6 F8).
 - `run_id`: đếm lượt prompt thật, gắn lên mọi event — beacon đếm theo
   lượt chứ không đếm event rời.
 

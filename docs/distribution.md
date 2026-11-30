@@ -57,13 +57,26 @@ cũ), admin đẩy qua `POST /api/packs`:
 
 ```json
 {"org": "IMA", "pack_version": 3,
+ "trust": {"tier": "org-append", "managed_only": false},
  "skills": {"<id>": {"SKILL.md": "…", …}},
  "bots": [{...}], "connections": [{...}],
  "workflows": {"<file>.json": {...}},
- "rules_local_md": "…",
+ "rules_local_md": "…", "rules_prepend_md": "…",
  "permissions_template": [{"path": "…", "access": "read-write"}],
  "exec_allowlist": ["ls *"]}
 ```
+
+- **`trust.tier`** = quyền của caller pack, không phải độ tin nội dung:
+  `org-prepend`/`org-append` ghi được bề mặt org (rules/allowlist/
+  brain/bots/connections/permissions); `agent`/`user` chỉ được mang
+  `skills` — pack còn viết gì khác → **reject cả pack**. Thiếu `trust`
+  → mặc định `org-append` (pack cũ vẫn áp). `managed_only` chỉ org
+  được bật → cách ly skill origin `user` sang `.devin/skills-off/`
+  (reversible; flag tắt ở pack sau → trả về). Skill đã áp stamp vào
+  `.devin/skill-origins.json` (`pack:<org>`/`bank`/`agent` → fallback
+  `user`; `base` = membership `skill-packs/`).
+- **`rules_prepend_md`** — compose TRƯỚC `rules_local_md` trong
+  `.devin/rules.local.md` (luật cty đứng đầu file học viên/agent ghi).
 
 Máy áp qua `apply-pack.py` (beacon gọi khi inbox có `pack`):
 
