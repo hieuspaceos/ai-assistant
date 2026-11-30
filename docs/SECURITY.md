@@ -246,6 +246,10 @@ trong marker `<<<EXTERNAL_UNTRUSTED_BEGIN id=…>>>` … `END` kèm cảnh báo
 trộn vào prompt. Trước khi bọc: NFKC fold fullwidth/homoglyph về ASCII,
 vô hiệu mọi chuỗi nhại marker trong content (`[[MARKER_NEUTRALIZED]]`)
 chống "đóng wrapper sớm"; `id` = hash ngắn → END giả có id lệch lộ.
+LLM special tokens trong nội dung (`<|im_start|>`, `<<SYS>>`, `[INST]`,
+`<s>`…) bị thay bằng `[[SPECIAL_TOKEN_STRIPPED]]` — với não chạy model
+chat-format, chuỗi này là ranh giới turn thật trong token stream nên
+nếu lọt nguyên sẽ mở được "turn giả" vượt qua lớp marker.
 `detect_injection()` chạy cùng chỗ — advisory-only: phát event
 `inj_suspect` vào event stream (beacon đếm → dashboard thấy máy nào hay
 gặp nội dung độc), KHÔNG chặn (false positive nhiều + chặn cho kẻ xấu

@@ -62,12 +62,28 @@ _MARKER_RE = re.compile(
 _MARKISH_RE = re.compile(
     r"<+\s*(EXTERNAL_UNTRUSTED_(?:BEGIN|END))[^>]*>+", re.I)
 
+# LLM special tokens — ranh giới turn THẬT trong token stream của não
+# chat-format (ChatML <|im_start|>, Llama <<SYS>>, [INST], <s>). Nội
+# dung trang chứa chuỗi này "mở turn mới" trong não → injection vượt
+# qua lớp marker. Chỉ match token cụ thể — `<<` `>>` trần (toán, code)
+# hay tag HTML thường (<div>, <b>) không bị phá.
+SPECIAL_TOKEN_NEUTRAL = "[[SPECIAL_TOKEN_STRIPPED]]"
+_SPECIAL_TOK_RE = re.compile(
+    r"<\s*\|[a-z0-9_]+\s*\|\s*>"            # <|im_start|> <|endoftext|> <|start_header_id|>…
+    r"|<\s*<\s*/?\s*[A-Z]{2,}\s*>\s*>"      # <<SYS>> <</SYS>> <<BOS>>…
+    r"|\[\s*/?\s*INST\s*\]"                  # [INST] [/INST]
+    r"|<\s*/?\s*s\s*>",                      # <s> </s>
+    re.I)
+
 def sanitize(content):
     """Fold unicode rồi thay mọi chuỗi nhại marker thành
-    [[MARKER_NEUTRALIZED]] — nội dung độc không đóng wrapper sớm được."""
+    [[MARKER_NEUTRALIZED]] + LLM special token thành
+    [[SPECIAL_TOKEN_STRIPPED]] — nội dung độc không đóng wrapper sớm
+    được cũng không giả ranh giới turn được."""
     s = _fold(content)
     s = _MARKER_RE.sub(NEUTRAL, s)
     s = _MARKISH_RE.sub(NEUTRAL, s)
+    s = _SPECIAL_TOK_RE.sub(SPECIAL_TOKEN_NEUTRAL, s)
     return s
 
 
