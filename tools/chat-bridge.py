@@ -1432,6 +1432,11 @@ INSTALL_FP = os.path.join(os.path.abspath(CWD), ".devin",
 INSTALL_PROC = {"proc": None}   # process install-brain đang chạy (1 cái)
 SKILL_PACKS = os.path.join(os.path.abspath(CWD), ".devin", "skill-packs")
 SKILLS_DIR = os.path.join(os.path.abspath(CWD), ".devin", "skills")
+SKILLS_OFF_DIR = os.path.join(os.path.abspath(CWD), ".devin", "skills-off")
+ORIGIN_FP = os.path.join(os.path.abspath(CWD), ".devin",
+                         "skill-origins.json")
+MANAGED_FP = os.path.join(os.path.abspath(CWD), ".devin",
+                          "managed-mode.json")
 ROLES_DIR = os.path.join(SKILL_PACKS, "roles")
 BOTS_FP = os.path.join(MC_DIR, "bots.json")
 BOT_MD_FP = os.path.join(MC_DIR, "bot.md")
@@ -2272,30 +2277,62 @@ class Handler(BaseHTTPRequestHandler):
                              **kw)
         self._json({"ok": True})
 
+    def _skill_desc(self, fp):
+        try:
+            with open(fp, encoding="utf-8-sig") as f:
+                for line in f:
+                    line = line.strip()
+                    if line.startswith("description:"):
+                        return line.split(":", 1)[1] \
+                                   .strip().strip('"\'')[:120]
+        except OSError:
+            pass
+        return ""
+
     def _g_skills(self):
         """Danh sách skill cho slash-menu trong chat — đọc tên folder
         trong .devin/skills/ (mỗi folder = một /lệnh) + mô tả ngắn từ
-        frontmatter SKILL.md. Chỉ metadata, không trả nội dung file."""
+        frontmatter SKILL.md. Chỉ metadata, không trả nội dung file.
+        consent-learns ph-04: kèm origin (trust-tier) + skill bị cách
+        ly bởi managed_only (disabled + lý do — portal hiện mờ)."""
         out = []
+        origins = load_json(ORIGIN_FP, {}) or {}
+        managed = bool((load_json(MANAGED_FP, {}) or {})
+                       .get("managed_only"))
+        def _origin(name):
+            o = origins.get(name)
+            if isinstance(o, dict) and o.get("origin"):
+                return str(o["origin"])
+            pk = os.path.join(os.path.dirname(SKILLS_DIR), "skill-packs")
+            try:
+                for d in os.listdir(pk):
+                    if os.path.isdir(os.path.join(pk, d, name)):
+                        return "base"
+            except OSError:
+                pass
+            return "user"
         try:
             for name in sorted(os.listdir(SKILLS_DIR)):
                 fp = os.path.join(SKILLS_DIR, name, "SKILL.md")
                 if name.startswith(".") or not os.path.isfile(fp):
                     continue
-                desc = ""
-                try:
-                    with open(fp, encoding="utf-8-sig") as f:
-                        for line in f:
-                            line = line.strip()
-                            if line.startswith("description:"):
-                                desc = line.split(":", 1)[1] \
-                                         .strip().strip('"\'')[:120]
-                                break
-                except OSError:
-                    pass
-                out.append({"name": name, "desc": desc})
+                out.append({"name": name, "desc": self._skill_desc(fp),
+                            "origin": _origin(name)})
         except OSError:
             pass
+        if managed:
+            try:
+                for name in sorted(os.listdir(SKILLS_OFF_DIR)):
+                    fp = os.path.join(SKILLS_OFF_DIR, name, "SKILL.md")
+                    if name.startswith(".") or not os.path.isfile(fp):
+                        continue
+                    out.append({"name": name,
+                                "desc": self._skill_desc(fp),
+                                "origin": "user", "disabled": True,
+                                "reason": "công ty đang quản lý máy — "
+                                          "skill tự cài tạm tắt"})
+            except OSError:
+                pass
         self._json({"ok": True, "skills": out})
 
     def _h_upload_paste(self, data):

@@ -49,6 +49,18 @@ INBOX_FP = os.path.join(DEVIN, "fleet-inbox.json")
 PACKV_FP = os.path.join(DEVIN, "pack-version")
 BANKV_FP = os.path.join(DEVIN, "bank-version")
 BOWN_FP = os.path.join(DEVIN, "bank-skills.json")   # ids do bank sở hữu
+TRUST_FP = os.path.join(DEVIN, "pack-trust.json")     # trust-tier đang áp
+ORIGIN_FP = os.path.join(DEVIN, "skill-origins.json") # provenance từng skill
+MANAGED_FP = os.path.join(DEVIN, "managed-mode.json") # managed_only của máy
+SKILLS_OFF = os.path.join(DEVIN, "skills-off")        # skill user bị cách ly
+# consent-learns ph-04 — caller-scoped authority: tier quyết pack được
+# ghi gì. agent/user = kênh skill-thuần (tao-cong-cu, gom-skill nhận
+# được); org-* mới đụng bề mặt org (rules/allowlist/brain/bots…).
+TRUST_TIERS = ("org-prepend", "org-append", "agent", "user")
+ORG_SURFACE = ("rules", "rules_local_md", "rules_prepend_md",
+               "exec_allowlist", "permissions_template", "brain",
+               "connections", "bots", "devin_files", "mycourse_files",
+               "workflows")
 CONFIG_FP = os.path.join(MYC, "config.json")
 PERM_FP = os.path.join(MYC, "permissions.json")
 CONN_FP = os.path.join(MYC, "connections.json")
@@ -122,9 +134,35 @@ def fetch_pack(hint, base, key):
     return json.loads(data)
 
 
+def _pack_trust(pack):
+    """consent-learns ph-04: pack thiếu trust → default org-append
+    (pack IMA v3 + pack vi/en hiện không khai — missing ≠ corrupt)."""
+    tr = pack.get("trust") or {}
+    return (str(tr.get("tier") or "org-append"),
+            bool(tr.get("managed_only")))
+
+
 def lint(pack):
     if not isinstance(pack.get("pack_version"), int):
         raise ValueError("pack_version phải là số nguyên")
+    tr = pack.get("trust")
+    if tr is not None:
+        if not isinstance(tr, dict):
+            raise ValueError("trust không phải object")
+        tier = str(tr.get("tier") or "org-append")
+        if tier not in TRUST_TIERS:
+            raise ValueError(f"trust.tier lạ: {tier}")
+        if "managed_only" in tr                 and not isinstance(tr["managed_only"], bool):
+            raise ValueError("trust.managed_only phải bool")
+        # tier agent/user = kênh skill-thuần — pack mang bề mặt org là
+        # caller vượt quyền → từ chối cả pack, không cắt phần
+        if tier in ("agent", "user"):
+            bad = [k for k in ORG_SURFACE if pack.get(k)]
+            if bad:
+                raise ValueError(
+                    f"tier {tier} không được ghi bề mặt org: {bad[0]}")
+        if tier not in ("org-prepend", "org-append")                 and tr.get("managed_only"):
+            raise ValueError("chỉ pack org mới bật managed_only")
     for pat in pack.get("exec_allowlist") or []:
         pl = str(pat).strip()
         # first-token thuộc deny-set (pwsh/cmd/zsh/find/git/tar/docker…) —
@@ -207,6 +245,9 @@ def lint(pack):
     # qua _lint_rule của cmd_deny: why bắt buộc + self-test match/
     # not_match phải pass — pack mang rule sai pattern bị từ chối ngay
     # thay vì sót lúc enforce.
+    for k in ("rules_local_md", "rules_prepend_md"):
+        if pack.get(k) is not None and not isinstance(pack[k], str):
+            raise ValueError(f"{k} phải là string")
     for i, r in enumerate(pack.get("rules") or []):
         _, err = _lint_rule(r, "pack", i)
         if err:
@@ -236,6 +277,97 @@ def lint(pack):
             raise ValueError("brain.args không hợp lệ")
 
 
+def _origins():
+    o = _jload(ORIGIN_FP)
+    return o if isinstance(o, dict) else {}
+
+
+def _origin_set(sid, origin):
+    o = _origins()
+    o[sid] = {"origin": origin, "ts": int(time.time())}
+    _jwrite(ORIGIN_FP, o)
+
+
+def _origin_of(sid, origins=None):
+    """Nguồn gốc skill: map > skill-packs (base repo-shipped) >
+    bank-owned > user. Fallback 'user' = deny-by-default khi máy bật
+    managed_only — skill không rõ nguồn coi như user-cài."""
+    o = (origins if origins is not None else _origins()).get(sid)
+    if isinstance(o, dict) and o.get("origin"):
+        return str(o["origin"])
+    pk = os.path.join(DEVIN, "skill-packs")
+    try:
+        for d in os.listdir(pk):
+            if os.path.isdir(os.path.join(pk, d, sid)):
+                return "base"
+    except OSError:
+        pass
+    if sid in set((_jload(BOWN_FP) or {}).get("ids") or []):
+        return "bank"
+    return "user"
+
+
+def _write_skill_dir(sid, files):
+    """Ghi skill qua staging dir rồi swap — pack hỏng giữa chừng không
+    để lại nửa skill (fail-closed)."""
+    root = os.path.join(DEVIN, "skills")
+    stage = os.path.join(root, ".stg-" + sid)
+    dest = os.path.join(root, sid)
+    shutil.rmtree(stage, ignore_errors=True)
+    for fn, content in files.items():
+        fp = os.path.join(stage, fn)
+        os.makedirs(os.path.dirname(fp), exist_ok=True)
+        with open(fp, "w", encoding="utf-8") as f:
+            f.write(content)
+    shutil.rmtree(dest, ignore_errors=True)
+    os.replace(stage, dest)
+
+
+def _reconcile_managed(on, org):
+    """managed_only: skill tier 'user' → cách ly sang .devin/skills-off/
+    (reversible — org pack sau tắt flag thì trả về). Skill base/bank/
+    agent/pack-org giữ nguyên — chế độ quản lý không tắt công cụ chuẩn."""
+    _jwrite(MANAGED_FP, {"managed_only": bool(on),
+                         "org": org, "ts": int(time.time())})
+    sroot = os.path.join(DEVIN, "skills")
+    origins = _origins()
+    if on:
+        os.makedirs(SKILLS_OFF, exist_ok=True)
+        try:
+            names = sorted(os.listdir(sroot))
+        except OSError:
+            return
+        for sid in names:
+            if sid.startswith(".")                     or not os.path.isdir(os.path.join(sroot, sid)):
+                continue
+            if _origin_of(sid, origins) != "user":
+                continue
+            dst = os.path.join(SKILLS_OFF, sid)
+            shutil.rmtree(dst, ignore_errors=True)
+            try:
+                os.rename(os.path.join(sroot, sid), dst)
+            except OSError:
+                pass
+    else:
+        try:
+            names = sorted(os.listdir(SKILLS_OFF))
+        except OSError:
+            return
+        for sid in names:
+            src = os.path.join(SKILLS_OFF, sid)
+            dst = os.path.join(sroot, sid)
+            if not os.path.isdir(src):
+                continue
+            if os.path.exists(dst):
+                # bản active đang có — bản cách ly cũ hơn, bỏ
+                shutil.rmtree(src, ignore_errors=True)
+                continue
+            try:
+                os.rename(src, dst)
+            except OSError:
+                pass
+
+
 def apply_bank(bank):
     """Áp kho công thức của org (gom từ máy nhân viên — bàn giao khi
     nghỉ việc). Luật sở hữu:
@@ -262,6 +394,7 @@ def apply_bank(bank):
             with open(fp, "w", encoding="utf-8") as f:
                 f.write(content)
         owned.add(sid)
+        _origin_set(sid, "bank")
     _jwrite(BOWN_FP, {"ids": sorted(owned)})
     with open(BANKV_FP, "w") as f:
         f.write(str(bank["bank_version"]))
@@ -279,14 +412,13 @@ def apply(pack):
         if drop:
             bj["ids"] = sorted(ids - drop)
             _jwrite(BOWN_FP, bj)
+    tier, managed_only = _pack_trust(pack)
+    # tier user mà máy đang managed_only → skill bị cách ly ngay khi cài
+    # (deny-by-default trên bề mặt org); reconcile ở cuối dọn nốt.
+    tag = ("pack:" + str(pack.get("org") or "?"))         if tier.startswith("org-") else tier
     for sid, files in (pack.get("skills") or {}).items():
-        d = os.path.join(DEVIN, "skills", sid)
-        shutil.rmtree(d, ignore_errors=True)
-        for fn, content in files.items():
-            fp = os.path.join(d, fn)
-            os.makedirs(os.path.dirname(fp), exist_ok=True)
-            with open(fp, "w", encoding="utf-8") as f:
-                f.write(content)
+        _write_skill_dir(sid, files)
+        _origin_set(sid, tag)
     # bots — merge theo id, giữ bot user tự tạo + active hiện tại
     if pack.get("bots"):
         bj = _jload(BOTS_FP) or {"active": None, "bots": []}
@@ -333,11 +465,17 @@ def apply(pack):
                 f.write(content if isinstance(content, str)
                         else json.dumps(content, ensure_ascii=False,
                                         indent=2))
-    # rules cty — prose (não đọc) + machine-rules (bridge ép)
-    if pack.get("rules_local_md"):
+    # rules cty — prose (não đọc) + machine-rules (bridge ép).
+    # org-prepend render TRƯỚC org-append trong cùng rules.local.md:
+    # prepend là luật không bị reword/đảo bởi instruction cá nhân
+    # (bot.md, rules append) — AGENTS.md đã đặt file này trên bot.md.
+    pre = pack.get("rules_prepend_md") or ""
+    loc = pack.get("rules_local_md") or ""
+    if pre or loc:
+        body = pre.rstrip("\n") + "\n\n" + loc.lstrip("\n")             if pre and loc else pre or loc
         with open(os.path.join(DEVIN, "rules.local.md"), "w",
                   encoding="utf-8") as f:
-            f.write(pack["rules_local_md"])
+            f.write(body)
     if pack.get("rules"):
         rdir = os.path.join(DEVIN, "rules")
         os.makedirs(rdir, exist_ok=True)
@@ -367,6 +505,14 @@ def apply(pack):
             "label": str(br.get("label") or br["cmd"])[:60],
             "cmd": br["cmd"], "args": list(br.get("args") or []),
             "terminal": br.get("terminal") or br["cmd"]})
+    # trust state + reconcile managed_only — chỉ pack org đổi được chế
+    # độ quản lý (lint đã chặn tier khác khai managed_only)
+    if tier in ("org-prepend", "org-append"):
+        _reconcile_managed(managed_only, pack.get("org"))
+    _jwrite(TRUST_FP, {"tier": tier, "managed_only": managed_only,
+                       "org": pack.get("org"),
+                       "pack_version": pack.get("pack_version"),
+                       "applied_at": int(time.time())})
 
 
 def _tool_cmd(name, args):
@@ -403,7 +549,12 @@ def _apply_pack(pack):
                        timeout=300)
     except Exception:
         pass
-    apply(pack)
+    try:
+        apply(pack)
+    except Exception as e:
+        print(f"apply-pack: áp pack lỗi — {e} — giữ config cũ "
+              "(backup trong .devin/backup-*)", flush=True)
+        return
     with open(PACKV_FP, "w") as f:
         f.write(str(pack["pack_version"]))
     _gen_sandbox()

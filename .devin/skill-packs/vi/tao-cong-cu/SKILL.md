@@ -81,7 +81,10 @@ này làm trên file/app nào? đầu ra mong muốn là gì?
 6. **Cập nhật `workspace/manifest.json`**: thêm entry lesson với
    `"has_slides": false, "has_video": false, "has_exercise": false,
    "has_walkthrough": true`; nếu là skill mới thì thêm vào `recipes`:
-   `{"command": "/<ten>", "meaning": "<ý nghĩa một dòng>"}`.
+   `{"command": "/<ten>", "meaning": "<ý nghĩa một dòng>"}` — và ghi
+   nguồn gốc: thêm `"<ten>": {"origin": "agent", "ts": <epoch>}` vào
+   `.devin/skill-origins.json` (provenance cho trust-tier — skill do
+   trợ lý sinh, tier giữa user và org).
 7. **Báo học viên** (câu ngắn, lời thường): công cụ tên gì, gõ `/command`
    ở đâu, guide nằm ở mục nào trên portal. Kèm: *"lần sau quên thì mở
    lại guide, hoặc gõ `/huong-dan` để mình dẫn từng bước"*.

@@ -636,9 +636,18 @@ function slashFilter() {
     hits.forEach((s, i) => {
       const b = document.createElement('button');
       b.innerHTML = '<span class="sk">/' + escH(s.name) + '</span>' +
-        (s.desc ? '<span class="ds">' + escH(s.desc) + '</span>' : '');
-      if (i === slashIdx) b.classList.add('sel');
-      b.onmousedown = e => { e.preventDefault(); pickSlash('/' + s.name); };
+        (s.desc ? '<span class="ds">' + escH(s.desc) + '</span>' : '') +
+        (s.disabled ? '<span class="ds">— ' +
+          escH(s.reason || 'tạm tắt') + '</span>' : '');
+      if (s.disabled) {
+        // managed_only (consent-learns ph-04): skill user cách ly —
+        // hiện mờ kèm lý do, không cho gọi
+        b.disabled = true; b.style.opacity = '.45';
+        b.onmousedown = e => e.preventDefault();
+      } else {
+        if (i === slashIdx) b.classList.add('sel');
+        b.onmousedown = e => { e.preventDefault(); pickSlash('/' + s.name); };
+      }
       slashEl.appendChild(b);
     });
     slashEl.style.display = 'block';

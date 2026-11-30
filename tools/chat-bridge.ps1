@@ -2190,21 +2190,53 @@ try {
             }
             elseif ($ctx.Request.HttpMethod -eq "GET" -and $path -eq "/api/skills") {
                 # Slash-menu trong chat — parity _g_skills: tên folder
-                # skill + mô tả ngắn từ frontmatter SKILL.md.
+                # skill + mô tả ngắn từ frontmatter SKILL.md. ph-04:
+                # kèm origin + skill bị managed_only cách ly (disabled).
                 $sk = @()
+                $origins = @{}
+                try { $origins = Load-Json (Join-Path $WorkDir ".devin\skill-origins.json") @{} } catch {}
+                $managed = $false
+                try { $managed = [bool](Load-Json (Join-Path $WorkDir ".devin\managed-mode.json") @{}).managed_only } catch {}
+                $getDesc = {
+                    param($sfp)
+                    foreach ($ln in (Get-Content $sfp -Encoding UTF8 -TotalCount 30)) {
+                        if ($ln.Trim() -match '^description:\s*(.+)$') {
+                            $d = $Matches[1].Trim().Trim('"' + "'")
+                            if ($d.Length -gt 120) { $d = $d.Substring(0,120) }
+                            return $d
+                        }
+                    }
+                    return ""
+                }
                 if (Test-Path $SkillsDir) {
                     foreach ($d in (Get-ChildItem $SkillsDir -Directory | Sort-Object Name)) {
                         $sfp = Join-Path $d.FullName "SKILL.md"
                         if (-not (Test-Path $sfp)) { continue }
-                        $desc = ""
-                        foreach ($ln in (Get-Content $sfp -Encoding UTF8 -TotalCount 30)) {
-                            if ($ln.Trim() -match '^description:\s*(.+)$') {
-                                $desc = $Matches[1].Trim().Trim('"' + "'")
-                                if ($desc.Length -gt 120) { $desc = $desc.Substring(0,120) }
-                                break
+                        $og = "user"
+                        if ($origins.PSObject.Properties.Name -contains $d.Name -and $origins.($d.Name).origin) {
+                            $og = [string]$origins.($d.Name).origin
+                        } else {
+                            # base = có trong skill-packs (repo-shipped)
+                            $pk = Join-Path $WorkDir ".devin\skill-packs"
+                            if (Test-Path $pk) {
+                                foreach ($pd in (Get-ChildItem $pk -Directory)) {
+                                    if (Test-Path (Join-Path $pd.FullName $d.Name)) { $og = "base"; break }
+                                }
                             }
                         }
-                        $sk += @{ name = $d.Name; desc = $desc }
+                        $sk += @{ name = $d.Name; desc = (& $getDesc $sfp); origin = $og }
+                    }
+                }
+                if ($managed) {
+                    $off = Join-Path $WorkDir ".devin\skills-off"
+                    if (Test-Path $off) {
+                        foreach ($d in (Get-ChildItem $off -Directory | Sort-Object Name)) {
+                            $sfp = Join-Path $d.FullName "SKILL.md"
+                            if (-not (Test-Path $sfp)) { continue }
+                            $sk += @{ name = $d.Name; desc = (& $getDesc $sfp)
+                                      origin = "user"; disabled = $true
+                                      reason = "công ty đang quản lý máy — skill tự cài tạm tắt" }
+                        }
                     }
                 }
                 Send-Json $ctx @{ ok = $true; skills = $sk }

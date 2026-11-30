@@ -9,7 +9,7 @@ Quy ước checkbox: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong ·
 `plans/_done/` (nếu _done đã xoá thì xoá luôn folder — git giữ lịch sử)
 và xoá dòng khỏi file này.
 
-Cập nhật: 30-11. Còn 13 plan.
+Cập nhật: 30-11. Còn 14 plan.
 
 ---
 
@@ -36,10 +36,16 @@ Vá consent + guard trước khi mọi tính năng khác đặt lên nó.
 - [~] **`261127-1900-consent-learns`** — consent học: bind-duyệt,
   standing "đừng hỏi lại", trust-tier pack, advisor, task.source.
   Thứ tự phase: **01 → 02 → 04 → 05 → 06 → 03** (sau harden-06).
-  ph-01 done (c349544), ph-02 standing done. Tiếp ph-04 trust-tier.
+  ph-01 (c349544), ph-02 standing, ph-04 trust-tier done.
+  Tiếp ph-05 guided-replay.
 
 ## Đợt 3 — Song song / độc lập (làm khi rảnh, thứ tự tuỳ ý)
 
+- [ ] **`261130-1159-harness-lessons`** — steal research harness
+  11-2026: ritual đọc-sổ + `status.json` + brain quirks +
+  consent hash-chain + task artifacts. ph-01/02/03/05 là
+  prose+config rẻ, độc lập; **ph-04** port cả `.ps1` và rebase
+  trên consent-learns nếu write-path consents.jsonl đổi.
 - [ ] `no-llm-macro` **ph-02** — chip gợi ý "lưu thành công cụ".
 - [ ] `trust-harness` **ph-02** — skill-verify endpoint.
 - [ ] `trust-harness` **ph-04** — quyền 15 phút (card-UI chạy SAU
