@@ -53,6 +53,10 @@ const I18N = {
     advancedTitle: 'Nâng cao',
     termToggle: 'Hiện chế độ Terminal (màn hình lệnh — chỉ khi bạn biết mình đang làm gì)',
     langTitle: 'Ngôn ngữ',
+    doctorBtn: 'Kiểm tra hệ thống',
+    doctorRunning: 'Đang kiểm tra…',
+    doctorAllOk: 'Mọi thứ đều ổn ✓',
+    doctorFail: 'Không kiểm tra được — trợ lý đang tắt?',
     supportBtn: 'Gói nhật ký lỗi (gửi khi cần hỗ trợ)',
     supportSent: 'Đã gửi thẻ xác nhận vào chat — bấm Đồng ý để gói nhật ký ra Desktop.',
     supportFail: 'Không gói được — trợ lý đang tắt?',
@@ -162,6 +166,10 @@ const I18N = {
     advancedTitle: 'Advanced',
     termToggle: 'Show Terminal mode (command screen — only if you know what you\'re doing)',
     langTitle: 'Language',
+    doctorBtn: 'Check system',
+    doctorRunning: 'Checking…',
+    doctorAllOk: 'Everything looks good ✓',
+    doctorFail: 'Could not check — is the assistant off?',
     supportBtn: 'Bundle error logs (send when you need help)',
     supportSent: 'Confirmation card sent to chat — click Agree to bundle logs to Desktop.',
     supportFail: 'Could not bundle — is the assistant off?',
@@ -1016,6 +1024,29 @@ $('#settings-btn').onclick = async () => {
       const d = await r.json().catch(() => ({}));
       uiAlert('Gói nhật ký', d.pending ? t('supportSent') : (d.err || t('supportFail')));
     } catch { uiAlert('Gói nhật ký', t('supportFail')); }
+    btn.disabled = false;
+  };
+  $('#doctor-btn').onclick = async () => {
+    // "Kiểm tra hệ thống" — checklist doctor.py qua GET /api/doctor
+    const btn = $('#doctor-btn'), out = $('#doctor-out');
+    btn.disabled = true;
+    out.hidden = false;
+    out.innerHTML = '<p class="settings-hint">' + escapeHtml(t('doctorRunning')) + '</p>';
+    try {
+      const r = await bfetch(BRIDGE_URL + '/api/doctor?lang=' + LANG);
+      const d = await r.json();
+      if (!d.checks) throw new Error(d.err || 'no checks');
+      out.innerHTML = d.checks.map(c =>
+        '<div class="doctor-row ' + (c.ok ? 'ok' : 'bad') + '">' +
+        '<span class="doctor-mark">' + (c.ok ? '✓' : '✗') + '</span>' +
+        '<div><div>' + escapeHtml(c.label) + '</div>' +
+        (c.ok || !c.fix ? '' : '<div class="doctor-fix">→ ' + escapeHtml(c.fix) + '</div>') +
+        '</div></div>').join('') +
+        (d.checks.every(c => c.ok)
+          ? '<p class="settings-hint">' + escapeHtml(t('doctorAllOk')) + '</p>' : '');
+    } catch {
+      out.innerHTML = '<p class="settings-hint">' + escapeHtml(t('doctorFail')) + '</p>';
+    }
     btn.disabled = false;
   };
   $('#term-toggle').onchange = async (e) => {

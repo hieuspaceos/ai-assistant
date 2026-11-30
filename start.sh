@@ -105,6 +105,9 @@ curl -sf -o /dev/null http://127.0.0.1:8080/web/ || \
 curl -sf -o /dev/null http://127.0.0.1:7682/api/health || \
   echo "  [!] Chat bridge chua len - che do Chat se trong. Xem $LOGDIR/chat-bridge.log"
 
+# --- Doctor: chan doan mot man hinh — chi in khi co muc hong ---
+python3 tools/doctor.py --fails-only "$ROOT" 2>/dev/null || true
+
 # --- Mo trang web khoa hoc (kem ma ket noi de portal goi duoc bridge) ---
 URL="http://localhost:8080/web/?t=$BRIDGE_TOKEN"
 if command -v open >/dev/null 2>&1; then

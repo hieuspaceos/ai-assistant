@@ -424,6 +424,17 @@ main { flex: 1; display: flex; flex-direction: column; min-width: 0; padding: va
 }
 .mini-btn:hover { background: rgba(20,122,79,.07); }
 
+/* doctor — checklist "Kiểm tra hệ thống" trong Cài đặt */
+#doctor-out { padding: 0 var(--space-sm) var(--space-xs); }
+.doctor-row {
+  display: flex; gap: 8px; align-items: flex-start;
+  padding: 4px 0; font-size: var(--text-sm); line-height: 1.45;
+}
+.doctor-mark { flex-shrink: 0; font-weight: 600; }
+.doctor-row.ok .doctor-mark { color: var(--color-accent); }
+.doctor-row.bad .doctor-mark { color: #c0392b; }
+.doctor-fix { font-size: var(--text-xs); color: var(--muted); margin-top: 1px; }
+
 #conn-row { display: flex; align-items: center; gap: 8px; margin: 6px 0 18px; }
 .conn-code {
   font-size: 12px; background: var(--paper-2, #f4f6f5); border: 1px solid var(--line, #dfe5e1);

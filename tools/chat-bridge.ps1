@@ -1695,6 +1695,48 @@ try {
                 }
                 Send-Json $ctx @{ ok = $true; skills = $sk }
             }
+            elseif ($ctx.Request.HttpMethod -eq "GET" -and $path -eq "/api/doctor") {
+                # parity _g_doctor — checklist nằm trong tools/doctor.py
+                # (logic một chỗ, ps1 gọi qua subprocess). Lang theo
+                # workspace/config.json để portal en nhận nhãn en.
+                $lang = "vi"
+                try { $lang = [string](Load-Json $ConfigFp @{}).language } catch {}
+                if ($lang -notin @("vi","en")) { $lang = "vi" }
+                $py = $null
+                foreach ($c in @("python","py")) {
+                    if (Get-Command $c -ErrorAction SilentlyContinue) { $py = $c; break }
+                }
+                if (-not $py) {
+                    Send-Json $ctx @{ err = "chưa có Python — cài theo hướng dẫn trong SETUP" } 503
+                } else {
+                    $pargs = @()
+                    if ($py -eq "py") { $pargs += "-3" }
+                    $pargs += @((Join-Path $WorkDir "tools\doctor.py"),
+                                "--lang", $lang, "--json", $WorkDir)
+                    $out = ""
+                    try {
+                        $psi3 = New-Object System.Diagnostics.ProcessStartInfo
+                        $psi3.FileName = $py
+                        $psi3.Arguments = ($pargs | ForEach-Object { '"' + $_ + '"' }) -join " "
+                        $psi3.WorkingDirectory = $WorkDir
+                        $psi3.RedirectStandardOutput = $true
+                        $psi3.RedirectStandardError = $true
+                        $psi3.UseShellExecute = $false
+                        $psi3.CreateNoWindow = $true
+                        $p3 = [System.Diagnostics.Process]::Start($psi3)
+                        if ($p3.WaitForExit(30000)) {
+                            $out = $p3.StandardOutput.ReadToEnd()
+                        } else { try { $p3.Kill() } catch {} }
+                    } catch {}
+                    $d = $null
+                    try { $d = $out | ConvertFrom-Json } catch {}
+                    if ($d -and $d.checks) {
+                        Send-Json $ctx @{ checks = @($d.checks) }
+                    } else {
+                        Send-Json $ctx @{ err = "doctor không chạy được" } 500
+                    }
+                }
+            }
             elseif ($ctx.Request.HttpMethod -eq "GET" -and $path -eq "/api/pick-folder") {
                 # probe — ps1 chỉ chạy trên Windows, WinForms luôn sẵn
                 Send-Json $ctx @{ ok = $true; supported = $true }

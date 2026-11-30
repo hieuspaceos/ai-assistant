@@ -1678,6 +1678,7 @@ class Handler(BaseHTTPRequestHandler):
         "/api/bots":          "_g_bots",
         "/api/install-brain": "_g_install_brain",
         "/api/skills":        "_g_skills",
+        "/api/doctor":        "_g_doctor",
     }
     POST_ROUTES = {
         "/api/prompt":        "_h_prompt",
@@ -1761,6 +1762,19 @@ class Handler(BaseHTTPRequestHandler):
                     "brain": getattr(acp, "brain_id", None) or load_brain().get("id"),
                     "version": app_version(),
                     "extVersion": ext_expected_version()})
+
+    def _g_doctor(self):
+        # Chẩn đoán onboarding một màn hình — logic nằm trong
+        # tools/doctor.py (ps1 gọi file đó qua subprocess nên hai
+        # bridge trả cùng checklist). ?lang=en cho portal tiếng Anh.
+        import doctor as _doc
+        q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+        lang = (q.get("lang") or ["vi"])[0]
+        try:
+            self._json({"checks": _doc.run_checks(
+                os.path.abspath(CWD), lang)})
+        except Exception as e:
+            self._json({"err": f"doctor lỗi: {e}"}, 500)
 
     def _g_brain(self):
         _augment_brain_path()   # não vừa cài xong → node dir mới sinh

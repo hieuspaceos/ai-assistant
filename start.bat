@@ -100,6 +100,10 @@ rem --- Mo trang web khoa hoc (cong 8080) ---
 start "Khoa hoc - dung dong cua so nay" /min powershell -ExecutionPolicy Bypass -WindowStyle Hidden -File "%~dp0tools\serve.ps1"
 
 timeout /t 2 /nobreak >nul
+
+rem --- Doctor: chan doan mot man hinh — chi in khi co muc hong ---
+if defined PY %PY% "%~dp0tools\doctor.py" --fails-only "%~dp0."
+
 start http://localhost:8080/web/?t=%BRIDGE_TOKEN%
 
 echo  Xong! Trang web khoa hoc da mo trong trinh duyet.
