@@ -66,3 +66,10 @@ gate của audit7 thành "đã verify, test bị retire theo retire-ps1".
 - CI xanh: ubuntu `test` job bỏ 2 dòng parity; windows job xanh với
   `test-agent-spawn.py` mới (verify `pong:troly-agent` trên CI,
   không cần VM tay cho bước này).
+
+- **DONE 01-12 (commit c326873):** test-agent-spawn.py mới (behavioral
+  trên agent_spawn.spawn + e2e chat-bridge.py → pong:troly-agent);
+  gỡ nhánh/source-assert ps1 trong 13 file test; xoá 3 test parity +
+  fixture fakebrain-sleep.ps1 (consumer mất — khỏi port); CI 2 job
+  đã vá. Full suite macOS: 24 file, 0 đỏ. CI windows sẽ verify khi
+  push (main đang ahead 9 commit chưa push).
