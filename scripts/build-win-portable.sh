@@ -50,7 +50,7 @@ printf 'python%s.zip\n.\nLib\\site-packages\nimport site\n' "$PY_MM" > "$PTH"
 # workspace seed lọc y hệt build.sh/troly.spec (clone-work/.shots/
 # .trash/bot.md/*.bak). Cố ý KHÔNG có brain.json — đó là data học viên,
 # start.bat default devin khi file vắng.
-for d in tools web extension templates collector-web docs \
+for d in tools web extension templates collector-web docs deploy \
          .devin/skill-packs; do
     mkdir -p "$BUNDLE/$(dirname "$d")" 2>/dev/null || true
     cp -R "$d" "$BUNDLE/$d"

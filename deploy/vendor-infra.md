@@ -77,7 +77,8 @@ Trước đây dự định: Worker chỉ proxy `/fleet/*` → VPS chạy collec
 CRUD+SQLite nên port sang Workers+D1+R2 gọn; free tier đủ cho pilot
 (~96 req/ngày/máy); bỏ hẳn một server phải vá. Đánh đổi: collector có
 2 implementation (`.py` self-host / Worker hosted) — mọi thay đổi
-protocol endpoint phải patch cả hai, giống parity `.py`/`.ps1`.
+protocol endpoint phải patch cả hai (`collector.py` ↔ `worker/` —
+parity check trong `test-fleet.py`).
 
 ## Đẩy release lên /releases/
 

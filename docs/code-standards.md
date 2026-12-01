@@ -1,16 +1,20 @@
 # ai-assistant — Code Standards
 
 Quy ước giữ cho codebase nhất quán. Nền tảng lớn nhất: **máy học viên
-chỉ có Python chuẩn + PowerShell + browser** — mọi file mới phải chạy
-được không cần cài thêm.
+chỉ có Python (bundled) + browser** — mọi file mới phải chạy được
+không cần cài thêm.
 
 ## Nguyên tắc nền
 
 - **Không build step, không framework.** HTML/CSS/JS thuần cho portal và
-  file clone; Python stdlib cho bridge/tool; PowerShell thuần cho bản
-  Windows. Không npm/pip install trong code path của học viên.
-- **Hai bản song song khi cần OS**: `*.py` cho macOS/Linux, `*.ps1` +
-  `*.bat` cho Windows — cùng contract, cùng port.
+  file clone; Python stdlib cho bridge/tool. Không npm/pip install
+  trong code path của học viên.
+- **Một codebase `*.py` cho mọi OS** — Windows chạy `chat-bridge.py`
+  qua Python bundled của portable zip (retire-ps1: parity `.ps1` đã
+  bỏ 01-12). PowerShell chỉ còn ở chỗ BẮT BUỘC: `term-gate.ps1`
+  (ttyd spawn trực tiếp, batch/ps không đọc argv an toàn),
+  `setup-agent-user.ps1` + `deploy/*.ps1` (admin, một lần — không
+  phải parity).
 - **Bind `127.0.0.1`** cho mọi server — không lộ ra LAN.
 - **Ngôn ngữ**: code + tên file + key JSON = tiếng Anh; chữ hiển thị cho
   học viên + docs = theo `config.json → language` (mặc định `vi`).

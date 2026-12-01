@@ -49,7 +49,7 @@ extension = cánh tay trên trình duyệt · serve.py = file tĩnh.
 
 ## Các thành phần
 
-### 1. Portal tĩnh — `tools/serve.py` / `serve.ps1` :8080
+### 1. Portal tĩnh — `tools/serve.py` :8080
 - **Mục đích:** phục vụ `web/` (portal), `workspace/` (công cụ, file clone),
   `intro/`, `templates/` — mọi thứ hiển thị được trong browser.
 - **Chặn dotfiles**: không phục vụ đường dẫn chứa `.devin`/`.git` (trong
@@ -62,7 +62,7 @@ extension = cánh tay trên trình duyệt · serve.py = file tĩnh.
   cache 1h.
 - Không build step — HTML/CSS/JS thuần.
 
-### 2. chat-bridge — `tools/chat-bridge.py` / `.ps1` :7682
+### 2. chat-bridge — `tools/chat-bridge.py` :7682
 - **Mục đích:** chế độ Chat của portal — spawn "não" (agent CLI nói ACP,
   JSON-RPC qua stdin/stdout) rồi biến nó thành API tin nhắn cho
   `web/chat.html`.
@@ -148,19 +148,19 @@ extension = cánh tay trên trình duyệt · serve.py = file tĩnh.
   `/api/undo?turn=N`: file sửa/xoá trả bản cũ, file tạo-mới move vào
   `.trash/undo-<ts>/`; một turn chỉ undo một lần.
 - **Repeat-suggest** (no-llm-macro ph-02): `GET /api/repeat-suggest`
-  đếm lazy prompt lặp ≥3 lần/30 ngày (`.py` tail `chat-history.jsonl`,
-  `.ps1` EventStore RAM) → portal hiện chip "Lưu thành công cụ" dẫn
+  đếm lazy prompt lặp ≥3 lần/30 ngày (tail `chat-history.jsonl`)
+  → portal hiện chip "Lưu thành công cụ" dẫn
   vào `/tao-cong-cu`; `/api/skills-sync` merge skill pack
   `community/` vào `.devin/skills/` chỉ-thêm-không-đè sau update.
 
 ### 3. ttyd — :7681 (tuỳ chọn)
 - **Mục đích:** chế độ Terminal — `ttyd -p 7681 -W -a <gate>` nhúng CLI
   thật vào portal; `<não>` = trường `terminal` trong `brain.json`.
-  Windows dùng `tools/chat-terminal.ps1` (theme sáng, font lớn cho
+  Windows dùng `tools/chat-terminal.py` (theme sáng, font lớn cho
   người mới).
-- **term-gate** (`term-gate.sh`/`.ps1` — `.cmd` chỉ là forwarder vì
+- **term-gate** (`term-gate.sh`/`.ps1` — Windows BẮT BUỘC `.ps1` vì
   batch không đọc argv an toàn) đứng giữa ttyd và não ở mọi
-  đường spawn (start.sh, chat-terminal.ps1, launcher.py — bản đóng
+  đường spawn (start.sh, chat-terminal.py, launcher.py — bản đóng
   gói): ttyd `-a` truyền `?arg=<mã kết nối>` từ URL iframe, gate đòi
   đúng mã trong shell (sai 3 lần/timeout 90s → thoát) rồi mới `exec
   <não>` — ai mở được WS ttyd cũng chỉ gặp prompt mã, không chạm shell.
@@ -215,11 +215,12 @@ extension = cánh tay trên trình duyệt · serve.py = file tĩnh.
   (admin, một lần) tạo user + đặt NTFS ACL tương đương Seatbelt (RX
   toàn project, ghi chỉ `workspace/`+`.devin/skills/`+`.logs/`, deny
   tools/brain.json/secrets) + lưu credential DPAPI vào
-  `.devin/agent-user.cred`; `chat-bridge.ps1` spawn não qua
-  `CreateProcessWithLogonW` (`TroLy.AgentSpawn`, C# Add-Type) với
+  `.devin/agent-user.cred`; `chat-bridge.py` spawn não qua
+  `CreateProcessWithLogonW` (`tools/agent_spawn.py` — ctypes, port
+  của khối C# AgentSpawn từng nhúng trong chat-bridge.ps1) với
   stdio qua anonymous pipes + Job Object `KILL_ON_JOB_CLOSE`. Thiếu
   cred → spawn thường, degrade về policy-only kèm event cảnh báo.
-- **Advisor lane** (tuỳ chọn, chỉ `chat-bridge.py`): `brain.json` field
+- **Advisor lane** (tuỳ chọn): `brain.json` field
   `advisor {cmd, args, timeout}` → não phụ rẻ chạy session ACP riêng,
   bridge hỏi nó trước mỗi card gated (`_advisor_ask`, trong thread riêng
   — não chính không chờ). Verdict `safe`/`worth_asking`/
@@ -227,13 +228,10 @@ extension = cánh tay trên trình duyệt · serve.py = file tĩnh.
   mình duyệt gì); advisor chết/unclear → card hiện bình thường, không
   bao giờ chặn. Config sanitize ở `load_brain` (cmd qua cùng denylist
   với não chính); đổi não chính giữ nguyên field advisor + respawn.
-  `.ps1` không có — degrade an toàn: brain.json có `advisor` thì bridge
-  warn một lần/boot ("chưa hỗ trợ trên Windows") + audit row ghi
-  `advisor:"unsupported"` (audit-7 ph-05), không im lặng.
 - Agent gọi `POST :7684/api/browser` khi skill cần lái trình duyệt; gọi
   `POST :7682/api/save-page` khi viewer lưu trang clone.
 
-### 7. Beacon — `tools/beacon.py` / `.ps1` (chỉ máy fleet)
+### 7. Beacon — `tools/beacon.py` (chỉ máy fleet)
 
 - Chỉ spawn khi `.devin/fleet.json` tồn tại (`{"collector","org",
   "beacon_secret"}` — bộ cài `deploy/` đặt sẵn). Máy cá nhân không có

@@ -88,7 +88,9 @@ jobs:
       matrix:
         include:
           - { os: macos-latest,    name: troly }
-          - { os: windows-latest,  name: TroLyAI.exe }
+          # TroLyAI.exe (PyInstaller, unsigned) da bo: Windows =
+          # portable zip only (retire-ps1 ph-05 — exe unsigned van bi
+          # SmartScreen chan, ky so ton license nen owner chot "chua can")
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -160,11 +162,11 @@ jobs:
           test "v$(cat VERSION)" = "$GITHUB_REF_NAME" || {
             echo "tag $GITHUB_REF_NAME != VERSION $(cat VERSION)"; exit 1; }
           gh release create "$GITHUB_REF_NAME" \
-            troly/troly "TroLyAI.exe/TroLyAI.exe" \
+            troly/troly \
             win-portable/troly-*-win-portable.zip \
             --generate-notes --verify-tag \
           || gh release upload "$GITHUB_REF_NAME" \
-            troly/troly "TroLyAI.exe/TroLyAI.exe" \
+            troly/troly \
             win-portable/troly-*-win-portable.zip --clobber
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

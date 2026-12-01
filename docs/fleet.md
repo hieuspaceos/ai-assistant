@@ -142,7 +142,7 @@ process-per-org), prefix `/fleet` suy từ request path (hint URL trả
 `/fleet/...` để `urljoin` phía máy đúng), mirror/telemetry chạy bằng
 Cron thay thread. Ops: `deploy/vendor-infra.md`. Mọi thay đổi protocol
 endpoint phải patch CẢ `collector.py` lẫn `worker/src/index.js` —
-parity giống `.py`/`.ps1`.
+parity check trong `test-fleet.py` khoá set này.
 
 Customer-hosted là tier tốt nhất khi khách có domain: remote được +
 metadata nằm trên hạ tầng CHÍNH khách.
@@ -273,8 +273,8 @@ Tất cả là machine state → đã gitignore, KHÔNG đi vào release.
 
 ## Test
 
-`python3 tests/test-fleet.py` — static contract (snapshot keys parity
-.py/.ps1, chuỗi ký license khớp hai phía, adm-render.js dùng chung,
+`python3 tests/test-fleet.py` — static contract (snapshot keys của
+beacon.py, chuỗi ký license khớp hai phía, adm-render.js dùng chung,
 launcher/start spawn đúng điều kiện, **endpoint set collector.py ↔
 worker** với `WORKER_ONLY` khai tường minh) + integration dựng
 collector thật: pair sai key 401 → pending → approve → beacon 200 →

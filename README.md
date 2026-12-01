@@ -42,8 +42,8 @@ query string (Cloudflare caches by URL).
    This tab has 2 modes: **Chat** (default — message bubbles,
    bold/italic/headings like Word) and **Terminal** (the brain's CLI
    via ttyd — **off by default**, toggle in Settings; skipping ttyd
-   saves RAM). Chat goes through `tools/chat-bridge.ps1` → the ACP brain
-   picked by `brain.json` (`tools/chat-bridge.py` on macOS/Linux).
+   saves RAM). Chat goes through `tools/chat-bridge.py` → the ACP brain
+   picked by `brain.json`.
    The chat itself: `＋` = start a fresh conversation
    (`/api/new-task` — history is kept, the marker is a boundary not a
    delete), `■` = stop the current turn, typing `/` opens a skill
@@ -121,7 +121,7 @@ unclear the card shows normally.
 The same binary runs standalone for individuals, but a company placing
 `fleet.json` + `license.json` into `.devin/` turns every employee
 machine into a **fleet member**: a push-only beacon
-(`tools/beacon.py` / `beacon.ps1`) reports a sanitized snapshot every
+(`tools/beacon.py`) reports a sanitized snapshot every
 15 minutes to a **collector** — counts and status only, never chat
 content or file contents.
 
@@ -194,11 +194,12 @@ ai-assistant/
 ├── SETUP.md                   # install guide for learners (Windows)
 ├── brain.json                 # active brain — an ACP-speaking agent CLI (change in onboarding / ⚙ Settings, default devin; presets carry a display-only `quirks` note; optional `advisor` sub-brain)
 ├── start.bat / start.sh       # launcher: chat-bridge (7682) + ttyd via term-gate (7681) + ext-bridge (7684) + portal (8080) + open browser
-├── tools/serve.ps1            # pure-PowerShell static server: dotfile block, CSP on course pages, Range (serve.py on macOS/Linux — + Host check, keep-alive)
+├── tools/serve.py             # static portal server: dotfile block, Host check vs DNS rebinding, CSP on course pages, Range, keep-alive
 ├── tools/ext-bridge.py        # extension bridge: HTTP API for the agent + token-authed WS for the extension (7684); loop-gate counts repeated identical actions → "loop_detected", action `bind` re-checked against the card
-├── tools/chat-bridge.ps1      # browser ↔ ACP brain bridge: long-poll, respond-gate, prompt lock + consent pipeline (org rules → standing rules → task grants → exec allowlist → card; typed-yes; 10' card TTL; advisor lane; consents.jsonl hash-chained audit); on Windows also spawns the brain under the restricted `troly-agent` user (CreateProcessWithLogonW + NTFS ACL — set up once via setup-agent-user.ps1); .py on macOS/Linux spawns under Seatbelt
-├── tools/term-gate.*          # gate between ttyd and the brain — requires the connection code before exec (.sh/.ps1 — the .cmd is only an arg-less forwarder since batch can't read argv safely)
-├── tools/read-brain.ps1       # validated brain.json read (charset + deny-list) shared by start.bat + chat-terminal.ps1
+├── tools/chat-bridge.py       # browser ↔ ACP brain bridge: long-poll, respond-gate, prompt lock + consent pipeline (org rules → standing rules → task grants → exec allowlist → card; typed-yes; 10' card TTL; advisor lane; consents.jsonl hash-chained audit); on Windows also spawns the brain under the restricted `troly-agent` user (CreateProcessWithLogonW + NTFS ACL — set up once via setup-agent-user.ps1, spawn via tools/agent_spawn.py ctypes); on macOS spawns under Seatbelt
+├── tools/agent_spawn.py       # ctypes cross-user spawn for the Windows sandbox (CreateProcessWithLogonW + anonymous pipes + Job Object KILL_ON_JOB_CLOSE) + DPAPI credential read
+├── tools/term-gate.*          # gate between ttyd and the brain — requires the connection code before exec (.sh/.ps1 — must be .ps1 on Windows since batch can't read argv safely)
+├── tools/read-brain.py        # validated brain.json read (charset + deny-list) shared by start.bat + chat-terminal.py
 ├── tools/gen-sandbox.py       # generates .devin/agent.sb from permissions.json — macOS enforcement (re-validates each grant at profile build: path_sensitive + symlink-divergence + rw_grant_ok + deny entries)
 ├── tools/doctor.py            # read-only health checklist → GET /api/doctor (lang-aware vi/en, JSON) — incl. consent_chain hash-verify
 ├── tools/audit_verify.py      # offline verifier for consents.jsonl hash-chain (per-line breaks, tail-truncation via .head, --export JSON)
@@ -206,8 +207,8 @@ ai-assistant/
 ├── tools/path_guard.py        # sensitive-path policy + permissions.json loading shared by chat-bridge (request/apply checks), gen-sandbox and apply-pack: path_sensitive, rw_grant_ok, special-path tokens (home/tmp/workspace/project-roots), access:deny entries, forward-compat unknown bucket — underscore name required so hyphenated scripts can import it
 ├── tools/cmd_deny.py          # interpreter/exec-helper deny-list (BRAIN_CMD_DENY + version regex + first_token/pattern_cmd_denied) + org-rule loader/linter for `.devin/rules/*.json` — shared by chat-bridge, apply-pack lint and exec_allowed
 ├── tools/launcher.py          # supervisor inside the packaged binary — builds ~/TroLyAI, spawns all processes
-├── tools/chat-terminal.ps1    # ttyd launcher, light theme + large font (Terminal mode)
-├── tools/beacon.py/.ps1       # fleet beacon — push-only snapshot 15' → collector (fleet machines only)
+├── tools/chat-terminal.py     # ttyd launcher, light theme + large font (Terminal mode)
+├── tools/beacon.py            # fleet beacon — push-only snapshot 15' → collector (fleet machines only)
 ├── tools/collector.py         # fleet collector: pairing/approve/revoke/repair, license check, dashboard, release+pack store
 ├── tools/update.py            # pull signed release: no-redirect → sha256 → ed25519 → stage → apply at boot + rollback
 ├── tools/apply-update.py      # apply staged update on the in-place portable lane (DATA==SRC — start.bat calls it before the bridge); --rollback restores backup-code-*
@@ -217,7 +218,7 @@ ai-assistant/
 ├── scripts/sign-macos.sh + entitlements.plist  # macOS: codesign Developer ID (hardened runtime) + notarytool --wait + quarantine verify — CI gọi cùng bước, keychain profile troly-notary
 ├── tools/backup.py            # snapshot .devin/ + workspace/ before update/pack-apply
 ├── tools/content_guard.py     # UNTRUSTED-content wrapper (+ LLM special-token strip), injection detect, env allowlist scrub
-├── tools/install-brain.py/.ps1 # one-button brain install for auto:true presets (Gemini=portable Node, Devin=installer)
+├── tools/install-brain.py     # one-button brain install for auto:true presets (Gemini=portable Node, Devin=installer)
 ├── tools/ensure-deps.py        # private .venv in the data dir for skill deps (openpyxl, python-docx) — idempotent, runs at boot; on the portable lane it verifies the bundled site-packages instead
 ├── tools/skill_lint.py         # SKILL.md lint for bank-bound skills (strict new / advisory shipped)
 ├── tools/export-skills.sh      # release-side: bundle skill-packs → public troly-skills repo (one-way, Agent Skills registry)
@@ -225,7 +226,7 @@ ai-assistant/
 ├── tools/render-video.py + scene-player.html + tts-vieneu.py  # dormant media pipeline (kept for later — the default tool flow doesn't use it)
 ├── scripts/build-win-portable.sh   # Windows portable zip: PSF-signed Python embeddable (pinned sha256) + vendored deps — runs on macOS, no Windows box needed
 ├── scripts/secret-scan.py          # shared secret-scan gate for release zips (build-release.sh + build-win-portable.sh)
-├── tests/test-*.py            # stdlib smoke tests: bridge endpoints, .py↔.ps1 parity, fleet lifecycle, worker 2-tier, packs sync, walkthrough schema, consent stack (standing/advisor/task-source/typed-yes/hash-chain/task-grants), org rules, trust tiers, habit, fs-op, checkpoint/undo, repeat-suggest, plan-status
+├── tests/test-*.py            # stdlib smoke tests: bridge endpoints, fleet lifecycle, worker 2-tier, packs sync, walkthrough schema, consent stack (standing/advisor/task-source/typed-yes/hash-chain/task-grants), org rules, trust tiers, habit, fs-op, checkpoint/undo, repeat-suggest, plan-status
 ├── worker/                    # port of collector.py → Cloudflare Workers + D1 + R2 (hosted tier, /fleet/)
 ├── collector-web/             # fleet dashboard: login (account or admin key) + role-based tabs
 ├── deploy/                    # company install kit: install.ps1/sh, DEPLOY.md, force-install.md, vendor-infra.md

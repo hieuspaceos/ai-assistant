@@ -78,17 +78,15 @@ gì thêm; **Terminal** — dạng dòng lệnh cho ai muốn trải nghiệm CL
 thật — mới cần ttyd. Không cài thì bấm nút Terminal sẽ thấy hướng
 dẫn thay thế.)*
 
-## Bước 4 — Cài Python (bỏ qua nếu cài bằng zip portable)
+## Bước 4 — Cài Python (chỉ máy dev macOS/Linux, bỏ qua trên Windows)
 
-Bản portable Windows **đã kèm sẵn Python** — không cần bước này. Chỉ
-khi bạn chạy trợ lý từ source (clone repo), mở PowerShell và chạy:
+Bản portable Windows **đã kèm sẵn Python** và `start.bat` **bắt buộc**
+dùng Python đó — không còn đường "chạy từ source không Python" trên
+Windows. Bước này chỉ cho máy dev macOS/Linux clone repo:
 
-```powershell
-winget install --id Python.Python.3.12 -e
+```bash
+# macOS: brew install python@3.12 — hoặc dùng python3 sẵn có
 ```
-
-*(Không cài vẫn dùng được — trợ lý sẽ tự tìm cách khác, chỉ chậm hơn
-một chút.)*
 
 ## Bước 5 — Cài "cánh tay" trong trình duyệt (extension Trợ Lý AI, không bắt buộc)
 
@@ -193,7 +191,7 @@ macOS).
 | `start.bat` báo thiếu devin | Làm lại Bước 2. (Nếu bạn cố ý dùng não AI khác — `brain.json` — thì thông báo này chỉ là nhắc não đó chưa cài.) |
 | Trợ lý bảo "không chạy được 'X'" | Não `X` chưa cài. Mở portal → ⚙ Cài đặt → Bộ não → chọn lại Devin hoặc não khác đã cài. |
 | Tab Chat trống trơn | Đóng rồi mở lại `start.bat` — cửa sổ "Tro ly AI chat" chạy nền phải còn nguyên. |
-| Chế độ Terminal trống | ttyd chưa chạy — chạy `tools\chat-terminal.ps1` trong PowerShell, hoặc dùng chế độ Chat. |
+| Chế độ Terminal trống | ttyd chưa chạy — bản portable: `python\python.exe tools\chat-terminal.py`, hoặc dùng chế độ Chat. |
 | Bài mới không thấy nút "▶ Dùng ngay" | Bài đó chưa có walkthrough — nhờ trợ lý "làm màn hướng dẫn từng bước cho bài X". |
 | Trợ lý bảo "không thấy trình duyệt" | Extension chưa cài hoặc trình duyệt chưa mở — làm Bước 5, mở Chrome/Edge lên. |
 | Trang web không mở | Mở tay `http://localhost:8080/web/` trong trình duyệt. |

@@ -3,6 +3,38 @@
 Các quyết định kiến trúc và **tại sao** — để sau này không gỡ ngược lại
 vì quên lý do. Mới nhất lên đầu.
 
+## 2026-12-01 — Nghỉ hưu parity `.ps1`; Windows = portable zip only
+
+- **Xoá toàn bộ parity `.ps1`** (retire-ps1, plan `261201-1423`):
+  `chat-bridge.ps1` (4.405 dòng), `beacon.ps1`, `serve.ps1`,
+  `read-brain.ps1`, `chat-terminal.ps1` + `term-gate.cmd` chết —
+  ~5.000 dòng mirror tay mà mọi endpoint mới phải viết 2 lần. Quy tắc
+  "mỗi endpoint phải port ps1" bãi bỏ: Windows chạy `chat-bridge.py`
+  y hệt macOS. Hoàn tất hướng "ps1 đóng băng" đã chốt từ audit-3
+  (SECURITY.md :431). Giữ `term-gate.ps1` (bắt buộc — batch không
+  đọc argv an toàn, `.py` cũng không thay vì ttyd spawn trực tiếp),
+  `setup-agent-user.ps1` (admin một lần), `deploy/*.ps1`
+  (admin-install GPO/Intune — tính năng thật, không phải parity).
+- **Sandbox Windows `troly-agent` port sang ctypes** — khối C#
+  `TroLy.AgentSpawn` nhúng trong chat-bridge.ps1 (tham chiếu entry
+  audit-v8 ở dưới) thành `tools/agent_spawn.py`:
+  `CreateProcessWithLogonW` + anonymous pipes + Job Object
+  `KILL_ON_JOB_CLOSE` + cred DPAPI `CryptUnprotectData`. Bridge
+  degrade spawn thường + warn khi thiếu cred — parity hành vi y cũ.
+  Cải thiện so với bản C#: stderr não đi pipe thật →
+  `brain-stderr.log` bắt được lỗi trên Windows luôn (cũ route về
+  NUL). Verify VM Win11: `pong:troly-agent`, không process mồ côi.
+- **`start.bat` → `%PY%` ở mọi chỗ gọi PowerShell** (7 điểm) +
+  `read-brain.py`/`chat-terminal.py` mới; python-bundle **bắt buộc**
+  — không còn fallback python hệ thống. `serve.py` bind thêm `::1`
+  khi BIND=127.0.0.1 (Win11 resolve `localhost`→`::1` trước).
+- **Bỏ `TroLyAI.exe`** (PyInstaller unsigned) khỏi CI + release —
+  owner chốt "single-file installer chưa cần vì tốn license ký số";
+  exe unsigned vẫn bị SmartScreen nên không có giá trị phân phối.
+- **Bộ cài cty (deploy/) = portable zip** — zip giờ gồm `deploy/` +
+  `python/`; `install.ps1` copy thêm `python/` vào `C:\TroLyAI` nên
+  đường GPO/Intune vẫn chạy được mà không cần repo clone.
+
 ## 2026-11-30 — Task grant memory-only, portable lane, skill-verify tĩnh
 
 - **`task_grants` chỉ trong RAM bridge — KHÔNG ghi

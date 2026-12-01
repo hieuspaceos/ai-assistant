@@ -45,7 +45,7 @@ việc hoặc đổi ưu tiên.
 
 | Việc | Ghi chú |
 |---|---|
-| Ship học viên thật | Plan `261120-1900-ship-learner`: CI build `TroLyAI.exe`, Web Store, não miễn phí, định vị assistant-first, freeze `.ps1` |
+| Ship học viên thật | Plan `261120-1900-ship-learner`: Windows = `troly-*-win-portable.zip` (exe PyInstaller đã bỏ — retire-ps1), Web Store, não miễn phí, định vị assistant-first |
 | Giữ chân & moat | Plan `261120-1905-keep-moat`: chat history persist, skill bank hai chiều (pack `community/`), publish skills.sh |
 | Mobile/relay | Plan `261120-1500-relay-mobile` (đã thiết kế xong, pending): relay VPS + pairing 6 số — điện thoại làm màn hình từ xa |
 | Tạo bot theo nghề | Plan `261120-2100-create-bot`: bot = persona + skill theo nghề + connection — template gallery, phỏng vấn sinh bot, nhập bot chia sẻ (sau keep-moat) |

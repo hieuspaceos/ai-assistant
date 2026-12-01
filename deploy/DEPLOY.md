@@ -22,9 +22,15 @@ rời máy; chỉ số đếm (lượt dùng, version, lỗi) đi lên collector
 
 ## 1. Trước khi đi cài — chuẩn bị "bộ cài cty"
 
-Zip một folder gồm:
+Trên **Windows** bộ cài là bản portable — giải nén
+`troly-<ver>-win-portable.zip` (trang Releases) ra một folder. Zip đã
+gồm sẵn `python\` (interpreter của riêng app — `start.bat` bắt buộc
+dùng nó), `tools\`, `web\`, `deploy\`… — **không cần clone repo, không
+cần cài Python trên máy nhân viên**. Trên **macOS** bộ cài là repo
+`ai-assistant/` (bỏ `.git`).
 
-- **Bộ cài**: toàn bộ repo `ai-assistant/` (bỏ `.git`).
+Vào folder bộ cài, thêm hai file của cty vào `deploy/company/`:
+
 - **`deploy/company/license.json`** — do vendor cấp (make-license.py),
   ghi org + số ghế + hạn.
 - **`deploy/company/fleet.json`** — `{"collector": "<collector-url>",

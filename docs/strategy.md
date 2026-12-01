@@ -141,7 +141,8 @@ khác hấp thụ nhanh). Moat thật:
 - Install friction cao cho đúng audience (brain CLI + OAuth +
   extension sideload).
 - DOM-driving gãy khi vendor đổi UI / giết web client.
-- Phụ thuộc ACP của N brain — test parity là gánh bảo trì cố định.
+- Phụ thuộc ACP của N brain. (Gánh parity .py↔.ps1 đã gỡ 01-12:
+  Windows = portable zip + chat-bridge.py duy nhất — retire-ps1.)
 - Không always-on — chết khi tắt máy (Lindy/Manus/Cowork scheduled
   chạy 24/7). Cân nhắc scheduled-runner phía collector.
 - Đọc/gửi Zalo Web qua extension = gray zone ToS — dần chuyển mảng

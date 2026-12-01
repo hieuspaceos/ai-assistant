@@ -963,8 +963,8 @@ async function poll() {
       });
       pendingPermIds = null;
     }
-    // Server bỏ qua `wait` (chat-bridge.ps1 — loop đơn luồng không giữ
-    // request được) → trả rỗng ngay: phải tự nghỉ nhịp cũ, không lặp chặt.
+    // Server trả rỗng ngay khi wait=0/qua nhịp cũ → phải tự nghỉ,
+    // không lặp chặt.
     // Có event hoặc đã chờ lâu (long-poll thật) → repoll ngay để đón kịp.
     const had = (data.events || []).length > 0;
     setTimeout(poll, had || Date.now() - t0 >= 800 ? 0 : 900);

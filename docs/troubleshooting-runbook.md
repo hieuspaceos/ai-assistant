@@ -6,16 +6,14 @@ Sự cố đã gặp thật + cách xử lý. Cập nhật khi gặp lỗi mới
 
 Test nằm trong `tests/` (runtime trong `tools/`, build trong
 `scripts/`). Ba script stdlib, không cần dep — chạy trên máy dev trước
-khi đóng gói hoặc sau khi đụng `tools/*.py`, `tools/*.ps1`,
+khi đóng gói hoặc sau khi đụng `tools/*.py`,
 `.devin/skill*/`:
 
 ```bash
 python3 tests/test-bridges.py   # endpoint-level: auth, save-page, brain…
-python3 tests/test-parity.py    # endpoint .py ↔ .ps1 phải khớp
 python3 tests/test-packs.py     # skill active ↔ packs ↔ recipes
 python3 tests/test-gates.py     # endpoint POST phải khai GATED/OPEN_OK
 python3 tests/test-walkthrough.py  # schema + từ cấm của mọi walkthrough.json
-python3 tests/test-deny-parity.py  # BRAIN_CMD_DENY đồng nhất ở 5 file
 ```
 
 Sau khi đụng consent stack (chat-bridge đoạn `request_permission`,
@@ -47,8 +45,7 @@ collector↔worker), `test-distribution.py` (ký→verify→apply→rollback),
 và `test-worker.py` (wrangler dev + D1 local — cần `worker/.dev.vars`;
 chạy trong CI).
 
-Bất kỳ test nào đỏ → KHÔNG release. `test-parity` đỏ thường là quên port
-endpoint sang bản bridge kia; `test-packs` đỏ là skill mới/sửa chưa đồng
+Bất kỳ test nào đỏ → KHÔNG release. `test-packs` đỏ là skill mới/sửa chưa đồng
 bộ vào `skill-packs/`; `test-gates` đỏ là thêm endpoint POST mới mà chưa
 khai vào `GATED`/`OPEN_OK` trong `tests/test-gates.py` — bắt buộc quyết
 định "agent tự gọi được endpoint này có an toàn không" ngay lúc viết.
@@ -60,8 +57,8 @@ khai vào `GATED`/`OPEN_OK` trong `tests/test-gates.py` — bắt buộc quyết
 git tag v1.0.1 && git push --tags
 # 2. CI (.github/workflows/build.yml) tự chạy:
 #    test (các script mục 0 + test-worker qua wrangler, fail → không build) → build troly (macOS) +
-#    TroLyAI.exe (Windows) + troly-<ver>-win-portable.zip (portable
-#    lane — khuyên dùng) → attach vào Release của tag
+#    troly-<ver>-win-portable.zip (Windows = portable zip duy nhất —
+#    exe PyInstaller đã bỏ, retire-ps1) → attach vào Release của tag
 ```
 
 Tag **phải** bằng `v` + `VERSION` — job release kiểm `v$(cat VERSION)`
@@ -70,14 +67,10 @@ mới nhất). Chạy thử build không release: Actions → build → Run work
 (`workflow_dispatch`, không cần tag).
 
 Sự cố CI thường gặp:
-- Build Windows chết `ModuleNotFoundError` khi chạy exe → thiếu
-  `--hidden-import` trong `scripts/build.sh` (children chạy qua runpy nên
-  PyInstaller không tự thấy import của chúng).
 - `--hidden-import winreg` trên macOS cảnh báo "not found" — bình
   thường, bỏ qua.
-- SmartScreen chặn `TroLyAI.exe` trên máy học viên → hướng dẫn "More
-  info → Run anyway" (exe chưa ký code — bản portable zip dùng Python
-  đã ký PSF nên né được, verify trên VM: 0/1 lần + VirusTotal 0/58;
+- Bản portable zip dùng Python đã ký PSF nên né được SmartScreen
+  (verify trên VM: 0/1 lần + VirusTotal 0/58;
   macOS đã ký Developer ID + notarize qua `scripts/sign-macos.sh` /
   CI nên không còn chặn).
 
@@ -118,7 +111,7 @@ gửi support: Cài đặt → "Gói nhật ký lỗi" → zip `.logs/` (trừ
 | `{"connected":false}` mọi action | extension chưa nạp | Mở `chrome://extensions` → bật "Trợ Lý AI"; sau khi sửa `extension/*.js` → `{"action":"reload"}` |
 | Icon extension hiện `!` | chưa có mã kết nối | Mở portal qua file `start` — auto-pair tự chạy; không được thì ⚙ Cài đặt → "Mã kết nối" → copy → dán vào options của extension |
 | Chat không trả lời | não ACP chết / license / chưa đăng nhập | Chạy lệnh não tay (`brain.json` → `cmd`) xem lỗi; xem `.logs/chat-bridge.log` + `.logs/brain-stderr.log` (stderr thật của não); bridge tự thử bật lại ở lượt gửi sau |
-| Card lỗi não hiện nhưng stderr log rỗng (Windows) | não spawn qua `TroLy.AgentSpawn` (user `troly-agent`) → stderr route về NUL — card vẫn đúng loại lỗi nhưng tail trống | Bắt chưa xong (AgentSpawn C# dup2) — chạy lệnh não tay trong PowerShell để xem lỗi thật; `.py`/đường non-sandbox log bình thường |
+| Card lỗi não hiện + stderr log đủ trên Windows | não sandbox spawn qua `agent_spawn.py` (ctypes) — stderr đi pipe thật, `.logs/brain-stderr.log` bắt được y như macOS | (Đã vá từ retire-ps1 — bản C# AgentSpawn cũ từng route stderr về NUL nên log trống) |
 | Chat báo "không chạy được 'X'" | não `X` trong `brain.json` chưa cài | Panel ⚙ Cài đặt → Bộ não → chọn não khác; hoặc cài `X` rồi gửi lại |
 | Nút Gửi kẹt "đang làm việc" sau khi app bị giết/khởi động lại giữa chừng | bridge chết mid-turn → respawn replay event cũ → client không nhận được `done`/`reset` | Đã vá (F-029): `replay_history()` chêm `err` khi event cuối là text/tool/warn/perm + watchdog 20s mất kết nối mở khoá nút. Tin gửi đúng lúc bridge chết vẫn mất — nói học viên nhắn lại; nút "■ Dừng" (`/api/cancel`) dùng được ngay khi có lượt mới |
 | Đổi não mà chat vẫn não cũ | bridge chưa reload | `POST /api/brain` tự restart agent; kiểm `GET /api/health` → trường `brain` |

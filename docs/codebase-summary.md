@@ -16,23 +16,24 @@ Bản đồ file theo vai trò. Inventory thật: `git ls-files`.
 
 | File | Vai trò |
 |---|---|
-| `serve.py` / `serve.ps1` | Static server: chặn dotfiles, Host check chống rebinding, CSP `sandbox` opaque-origin `/workspace/`+`/intro/`, Range, keep-alive |
-| `chat-bridge.py` / `.ps1` | Chat portal ↔ não ACP (`brain.json` chọn não, `/api/brain` đổi nóng); API config/permissions/connections/secrets/save-page/skills/standing/habit/fs-op/doctor/upload-paste; long-poll + prompt_lock + respond-gate + `/api/cancel` + `/api/new-task`; checkpoint `.trash/checkpoints/` + `/api/undo` nút Hoàn tác (ph-01); `/api/repeat-suggest`+`/api/repeat-dismiss` chip gợi ý lưu-công-cụ (no-llm-macro ph-02 — py đếm tail history, ps1 đếm EventStore RAM, dismissed chung `.logs/repeat-dismissed.json`); **consent pipeline** cho mọi `request_permission` của não: org rules `.devin/rules/*.json` (deny→trả lỗi não, ask→ép card) → standing rules `workspace/standing.json` (auto-pass khi khớp đủ site+action+value_hash+cap, chỉ task `source==user`) → task grant → exec allowlist → card; card TTL 600s (sweeper → `perm_expired` + lỗi JSON-RPC cho não + audit); typed-yes ("đồng ý" đúng-1-card đòi Origin); turn-state `workspace/.turn-state.json` + card `interrupted` khi restart giữa việc; mọi quyết định → `.logs/consents.jsonl`; advisor lane não phụ soi action trước card (`brain.json` field `advisor`, chỉ .py); stderr não → `.logs/brain-stderr.log` + card lỗi dịch-allowlist; spawn não qua Seatbelt (macOS) |
-| `term-gate.sh` / `.ps1` | Cửa gác giữa ttyd và não — đòi mã kết nối (từ `?arg=`) trước khi exec não; macOS bọc sandbox-exec. `.cmd` chỉ là forwarder không-arg (batch không đọc argv an toàn) |
-| `read-brain.ps1` | Đọc `brain.json` → in `cmd|terminal` ĐÃ validate (charset + deny-list) — `start.bat`/`chat-terminal.ps1` dùng chung, tránh expansion injection trong batch |
+| `serve.py` | Static server: chặn dotfiles, Host check chống rebinding, CSP `sandbox` opaque-origin `/workspace/`+`/intro/`, Range, keep-alive; bind thêm `::1` khi BIND=127.0.0.1 (Win11 resolve `localhost`→`::1`) |
+| `chat-bridge.py` | Chat portal ↔ não ACP (`brain.json` chọn não, `/api/brain` đổi nóng); API config/permissions/connections/secrets/save-page/skills/standing/habit/fs-op/doctor/upload-paste; long-poll + prompt_lock + respond-gate + `/api/cancel` + `/api/new-task`; checkpoint `.trash/checkpoints/` + `/api/undo` nút Hoàn tác (ph-01); `/api/repeat-suggest`+`/api/repeat-dismiss` chip gợi ý lưu-công-cụ (no-llm-macro ph-02 — đếm tail history, dismissed chung `.logs/repeat-dismissed.json`); **consent pipeline** cho mọi `request_permission` của não: org rules `.devin/rules/*.json` (deny→trả lỗi não, ask→ép card) → standing rules `workspace/standing.json` (auto-pass khi khớp đủ site+action+value_hash+cap, chỉ task `source==user`) → task grant → exec allowlist → card; card TTL 600s (sweeper → `perm_expired` + lỗi JSON-RPC cho não + audit); typed-yes ("đồng ý" đúng-1-card đòi Origin); turn-state `workspace/.turn-state.json` + card `interrupted` khi restart giữa việc; mọi quyết định → `.logs/consents.jsonl`; advisor lane não phụ soi action trước card (`brain.json` field `advisor`); stderr não → `.logs/brain-stderr.log` + card lỗi dịch-allowlist; spawn não qua Seatbelt (macOS) / `agent_spawn.py` ctypes `CreateProcessWithLogonW` dưới `troly-agent` (Windows, khi có cred) |
+| `agent_spawn.py` | Port ctypes của AgentSpawn (retire-ps1): `read_cred` (DPAPI `CryptUnprotectData` đọc `.devin/agent-user.cred`), `sandbox_env` (env allowlist cho não), `spawn` (`CreateProcessWithLogonW` + anonymous pipes + Job `KILL_ON_JOB_CLOSE`), `AgentProc` shim giống `Popen`; `SpawnError` → bridge degrade spawn thường + warn |
+| `term-gate.sh` / `.ps1` | Cửa gác giữa ttyd và não — đòi mã kết nối (từ `?arg=`) trước khi exec não; macOS bọc sandbox-exec. Windows BẮT BUỘC `.ps1` (batch không đọc argv an toàn — `.cmd` đã xoá) |
+| `read-brain.py` | Đọc `brain.json` → in `cmd|terminal` ĐÃ validate (charset + deny-list) — `start.bat`/`chat-terminal.py` dùng chung, tránh expansion injection trong batch |
 | `gen-sandbox.py` | Sinh `.devin/agent.sb` từ `permissions.json` — whitelist write + deny-enumerate read + deny exec binary thoát-sandbox; `_grant_ok` re-validate từng grant lúc build (path_sensitive trên realpath + symlink-divergence) — enforcement point chặn TOCTOU |
 | `path_guard.py` | Policy đường dẫn nhạy cảm + loader `permissions.json` dùng CHUNG: `path_sensitive` (two-way, case-insensitive, realpath), `rw_grant_ok`, `resolve_special_path` (token `home`/`tmp`/`workspace`/`project-roots`), `load_perm_entries` (forward-compat — entry schema lạ gom vào `unknown`, warn một lần, không crash không ngầm-allow), `perm_denied` (entry `access:"deny"` thắng mọi allow), `perm_allows_write` — chat-bridge kiểm lúc request/apply, gen-sandbox kiểm lúc phát quyền. Tên underscore bắt buộc; lọc `isabs` sau expanduser |
-| `cmd_deny.py` | Deny-list interpreter/exec-helper dùng CHUNG (`BRAIN_CMD_DENY` + version regex + first_token/pattern_cmd_denied) — chat-bridge validate cmd não, apply-pack lint, exec_allowed; **+ org rules** `load_org_rules`/`org_rule_match`/`rule_match` cho `.devin/rules/*.json` (schema `{rules:[{id,glob,action,why,match,not_match}]}` — `why` bắt buộc, self-test `match`/`not_match` chạy lúc load); mirror tay trong term-gate.sh/ps1 + read-brain.ps1 + chat-bridge.ps1 (drift bị `tests/test-deny-parity.py` bắt) |
-| `setup-agent-user.ps1` | Windows sandbox (admin một lần): tạo user hạn chế `troly-agent`, ACL icacls tương đương Seatbelt, credential DPAPI → `.devin/agent-user.cred`; `chat-bridge.ps1` spawn não cross-user qua `CreateProcessWithLogonW` (`TroLy.AgentSpawn` + Job Object) — verify trên CI `test-windows` |
-| `launcher.py` | Supervisor của bản đóng gói (`troly`/`TroLyAI.exe`) — tự dựng `~/TroLyAI`, spawn 4 process; copy code theo `CODE_DIRS`/`CODE_FILES` (tests/ + scripts/ KHÔNG ship — bản cài nhẹ hơn ~150KB) |
+| `cmd_deny.py` | Deny-list interpreter/exec-helper dùng CHUNG (`BRAIN_CMD_DENY` + version regex + first_token/pattern_cmd_denied) — chat-bridge validate cmd não, apply-pack lint, exec_allowed; **+ org rules** `load_org_rules`/`org_rule_match`/`rule_match` cho `.devin/rules/*.json` (schema `{rules:[{id,glob,action,why,match,not_match}]}` — `why` bắt buộc, self-test `match`/`not_match` chạy lúc load); mirror tay trong term-gate.sh/ps1 |
+| `setup-agent-user.ps1` | Windows sandbox (admin một lần): tạo user hạn chế `troly-agent`, ACL icacls tương đương Seatbelt, credential DPAPI → `.devin/agent-user.cred`; `chat-bridge.py` spawn não cross-user qua `CreateProcessWithLogonW` (`agent_spawn.py` + Job Object) — verify trên CI `test-windows` |
+| `launcher.py` | Supervisor của bản đóng gói (`troly`) — tự dựng `~/TroLyAI`, spawn 4 process; copy code theo `CODE_DIRS`/`CODE_FILES` (tests/ + scripts/ KHÔNG ship — bản cài nhẹ hơn ~150KB) |
 | `apply-update.py` | Áp staged update cho lane in-place (portable start.bat, DATA==SRC — launcher.apply_pending early-return ở đó); `start.bat` gọi TRƯỚC khi mở bridge + `update.py --check` nền SAU; `--rollback` dựng `backup-code-*`; `python/` nằm ngoài whitelist → interpreter không bị đè |
-| `chat-terminal.ps1` | Chạy ttyd theme sáng font lớn (Windows), qua term-gate |
+| `chat-terminal.py` | Chạy ttyd theme sáng font lớn (Windows), qua term-gate.ps1 |
 | `ext-bridge.py` | HTTP `/api/browser` ↔ WS extension — lái trình duyệt thật; WS auth trước handshake, cap 64MB; **loop-gate**: đếm action lặp y-hệt (per tab+action+bind) → `loop_detected` sau ngưỡng; action mang `bind` re-check trước khi chạy (lệch card → `warn` `bind_mismatch` + trả lỗi); emit-event qua `/api/emit-event` với `source:"beacon"` |
-| `install-brain.py` / `.ps1` | Cài não một nút cho preset `auto:true`: Gemini = portable Node pin-sha256 vào `DATA/node` + `npm i -g` (không cần admin), Devin = installer chính thức; gọi qua `POST /api/install-brain`, tiến trình poll bằng GET cùng path |
+| `install-brain.py` | Cài não một nút cho preset `auto:true`: Gemini = portable Node pin-sha256 vào `DATA/node` + `npm i -g` (không cần admin), Devin = installer chính thức; gọi qua `POST /api/install-brain`, tiến trình poll bằng GET cùng path |
 | `ensure-deps.py` | Tạo `.venv/` RIÊNG trong folder dữ liệu + pip các gói skill cần (openpyxl, python-docx) — idempotent, launcher gọi nền mỗi boot; không đụng Python hệ thống (tránh "externally-managed-environment") |
 | `scene-player.html` | Player cho `scene.json` (demo có điều khiển) — pipeline media dormant, luồng tool mặc định không dùng |
 | `render-video.py` / `tts-vieneu.py` | Render `video.mp4` từ `scene.json`: chụp frame scene-player bằng trình duyệt headless + ghép ffmpeg, xuất kèm `.vtt` theo timing; giọng đọc ưu tiên VieNeu-TTS local (Apache-2.0, env `TTS_PY`/`TTS_VOICE`), fallback `say`/SAPI — dormant cùng scene-player |
-| `beacon.py` / `.ps1` | Máy nhân viên → collector: pair (pending → approve ghi `pending_key` → pair sau nhận `machine_key`) rồi snapshot 15' (đếm lượt/version/license — không nội dung); pending poll 60s, fail backoff 300s×3 |
+| `beacon.py` | Máy nhân viên → collector: pair (pending → approve ghi `pending_key` → pair sau nhận `machine_key`) rồi snapshot 15' (đếm lượt/version/license — không nội dung); pending poll 60s, fail backoff 300s×3 |
 | `collector.py` | Trung tâm fleet (3 tier cùng code): pairing + approve/revoke + repair (re-pair máy approved → cờ `repair`, cấp lại key qua `pending_key` — migration v2), license check, dashboard, store `releases/` + `packs/` phát xuống, mirror upstream 6h. Khoá 3 tầng: `beacon_secret`/`admin_key` per-org, `telemetry.key` chỉ org-ping, `vendor_read_key` rollup-only + `release_key` upload release |
 | `update.py` | Máy kéo release: manifest no-redirect → sha256 + ed25519 (`ed25519.py` vendored, `vendor-pubkey`) → stage `.devin/update-stage/` → launcher apply + rollback |
 | `ed25519.py` + `vendor-pubkey` | Pure-Python ed25519 vendored (update.py verify sig release — không phụ thuộc pip) + pubkey của vendor; `TROLY_VENDOR_PUBKEY` override cho test |
@@ -51,11 +52,9 @@ Bản đồ file theo vai trò. Inventory thật: `git ls-files`.
 | File | Vai trò |
 |---|---|
 | `test-bridges.py` | Smoke test endpoint: auth 401, save-page sandbox, brain whitelist — spawn bridge thật trên port động |
-| `test-parity.py` | Diff tập endpoint `/api/*` giữa chat-bridge `.py` ↔ `.ps1` — bắt drift (`DARWIN_ONLY` rỗng — pick-folder/reveal đã port cả ps1) |
 | `test-packs.py` | Diff `.devin/skills/` ↔ `skill-packs/` + kiểm recipes trỏ đúng skill — bắt "quên đồng bộ pack" |
-| `test-gates.py` | Mọi endpoint POST `/api/*` phải khai `GATED` (handler gọi `gate_local`/`New-Gate`) hoặc `OPEN_OK` — bắt "write đặc quyền quên consent gate"; `.py` enumerate `POST_ROUTES` dict rồi quét source method đích (`.ps1` vẫn regex-parse) |
+| `test-gates.py` | Mọi endpoint POST `/api/*` phải khai `GATED` (handler gọi `gate_local`) hoặc `OPEN_OK` — bắt "write đặc quyền quên consent gate"; enumerate `POST_ROUTES` dict rồi quét source method đích |
 | `test-walkthrough.py` | Validator walkthrough.json: kinds/fields/`{{var}}`/cond/media tồn tại + từ cấm ("đơn giản", "chỉ cần"…) — skill `/tao-cong-cu` bắt buộc chạy sau khi sinh |
-| `test-deny-parity.py` | BRAIN_CMD_DENY sống ở 5 file (cmd_deny.py canonical + 4 mirror tay trong term-gate/read-brain/chat-bridge.ps1) — bắt drift kênh code-exec |
 | `test-fleet.py` | GATE plan 1: collector thật, đủ vòng đời pair→approve→beacon→revoke + parity endpoint-set collector↔worker (`WORKER_ONLY` khai rõ) |
 | `test-worker.py` | Integration worker: `wrangler dev` + D1 local — bootstrap lock, login/session, orgs+license HMAC, cross-org 403/404, rotate-secret, audit, last-master lock |
 | `test-distribution.py` | GATE plan 2: ký→verify→stage→apply pack→rollback hermetic |
@@ -69,7 +68,7 @@ Bản đồ file theo vai trò. Inventory thật: `git ls-files`.
 | `test-trust-tier.py` | ph-04: tier reject vượt quyền, managed_only quarantine+restore, origin resolve, rules_prepend |
 | `test-habit.py` | ph-05: `/api/habit/save` sanitize (không text), `/api/habit/fail`×3 → retired walkthrough+manifest |
 | `test-fs-op.py` | `/api/fs-op`: vùng ghi `perm_allows_write`, delete→.trash, tool whitelist + denylist argv |
-| `test-consent-chain.py` | harness-lessons ph-04: hash-chain `seq`+`prev` trong consents.jsonl, `audit_verify` tamper/truncate/legacy, head file, ps1 static parity |
+| `test-consent-chain.py` | harness-lessons ph-04: hash-chain `seq`+`prev` trong consents.jsonl, `audit_verify` tamper/truncate/legacy, head file |
 | `test-checkpoint.py` | trust-harness ph-01: checkpoint begin/end/diff, undo (sửa→bản cũ, tạo→.trash, xoá→trả lại, 2 lần→409, prune→404), hardlink incremental, prune 20, perf, cap per-root (skipped_roots + warn + partial + không deleted/created ma) |
 | `test-task-grant.py` | trust-harness ph-04: task grant memory-only — card→grant→auto-pass cùng pattern, pattern khác vẫn hỏi, revoke→hỏi lại, new-task→mất, TTL hết, deny vẫn chặn, `exec-allowlist.json` không bị đụng |
 | `test-repeat-suggest.py` | no-llm-macro ph-02: `_repeat_key` normalize, đếm ≥3, lọc dismissed/skill/tao-cong-cu, `wf_run` kind workflow, ts 30d, top3, dismiss persist |
@@ -77,7 +76,7 @@ Bản đồ file theo vai trò. Inventory thật: `git ls-files`.
 | `test-permissions-schema.py` | permissions.json: deny entries, special-path tokens, forward-compat unknown |
 | `test-skill-lint.py` | `tools/skill_lint.py` — lint SKILL.md (strict mới / advisory shipped) |
 | `test-moweb-loop.py` | ext-bridge loop-gate: action lặp → `loop_detected`, bind mismatch → lỗi |
-| `test-agent-spawn.ps1` | Smoke test S4 (Windows, cần admin): compile C# AgentSpawn nhúng trong chat-bridge.ps1 → spawn cross-user `troly-agent` → verify deny-read + ACL |
+| `test-agent-spawn.py` | Smoke test S4 (Windows, cần admin): `agent_spawn.spawn` ctypes → cross-user `troly-agent` → verify deny-read/write ACL + stdio + Job kill + sai pass + e2e bridge → `pong:troly-agent` |
 | `test-fakebrain.cs` | Não ACP giả cho CI S4 (build thành fakebrain.exe): trả initialize/session/new + echo `pong:<user>` — chứng minh não chạy dưới troly-agent thật |
 | `fixtures/` | Não/ACP giả dùng chung cho live tests (standing/advisor/task-source) |
 
@@ -108,7 +107,7 @@ Bản đồ file theo vai trò. Inventory thật: `git ls-files`.
 | File | Vai trò |
 |---|---|
 | `DEPLOY.md` | Hướng dẫn cài N máy: kiến trúc 30s, bộ cài cty, 3 tier collector, nghiệm thu, vận hành, rollback |
-| `install.ps1` / `install.sh` | Cài 1 máy: copy code (loại state/machine-local), ttyd, license+fleet vào `.devin/`, shortcut/LaunchAgent |
+| `install.ps1` / `install.sh` | Cài 1 máy: copy code (loại state/machine-local, kèm `python/` từ bản portable), ttyd, license+fleet vào `.devin/`, shortcut/LaunchAgent — đường admin-install (GPO/Intune), không phải parity |
 | `install-brain.ps1` | IT cài sẵn não trước khi giao máy (fleet) — portable Node pin-sha256 + `npm i -g` não + trình cài Devin; khác `tools/install-brain.*` là chạy ngoài portal, không qua POST |
 | `force-install.md` | Extension qua policy: Registry/GPO/plist `ExtensionInstallForcelist` — tự cài + tự update |
 | `CHECKLIST.md` | Bản in 1 trang tick từng máy |
@@ -224,7 +223,7 @@ ritual đọc-sổ đầu session).
 
 ## Phân phối & vận hành (đã có)
 
-- `tools/beacon.py` (+`.ps1`) — báo danh 15' lên collector, kèm trigger
+- `tools/beacon.py` — báo danh 15' lên collector, kèm trigger
   update/apply-pack khi inbox có việc.
 - `tools/collector.py` — collector một code cho 3 tier; endpoints
   /api/pair, /api/beacon, /api/license, /api/releases|packs, dashboard
@@ -252,15 +251,11 @@ ritual đọc-sổ đầu session).
 - Docs: docs/fleet.md, docs/distribution.md, docs/SECURITY.md,
   docs/case-study-ima.md (skeleton), docs/troubleshooting-runbook.md.
 - Test (`tests/`): test-fleet, test-worker, test-distribution,
-  test-content-guard, test-packs, test-gates, test-parity, test-bridges,
-  test-walkthrough, test-deny-parity, test-agent-spawn.ps1
+  test-content-guard, test-packs, test-gates, test-bridges,
+  test-walkthrough, test-agent-spawn.py
   (+ test-fakebrain.cs build cho CI Windows); consent stack:
   test-consent-flow, test-approval-bind, test-standing, test-advisor,
   test-task-source, test-org-rules, test-trust-tier, test-habit,
   test-fs-op, test-permissions-schema, test-skill-lint, test-moweb-loop,
   test-consent-chain, test-plan-status; trust-harness: test-checkpoint,
-  test-task-grant; no-llm-macro: test-repeat-suggest;
-  parity hành vi: test-ps1-behavior (pwsh-gated — extract function
-  .ps1 chạy pick/grant-vectors + watchdog tự-tỉnh não giả treo,
-  fixtures/ pick/grant-vectors.json + fakebrain-sleep.ps1, CI Windows
-  chạy thật).
+  test-task-grant; no-llm-macro: test-repeat-suggest.

@@ -103,7 +103,7 @@ dây — cap 10MB sau giải mã).
 |---|---|
 | `/api/health` | `{"ok":true, "brain":"<id não>", "version":"<VERSION>", "extVersion":"<version extension kỳ vọng>"}` — **miễn token** |
 | `/api/brain` | não hiện tại + danh sách preset (kèm cờ `installed` + `quirks` — ghi chú "tính khí" não dạng `{vi,en}` hoặc string, text hiển thị UI; file `brain.json` ghi quirks phải là string ≤200 ký tự, dạng khác bị loại khi load) |
-| `/api/poll` | output mới từ session não ACP. `?since=<n>` con trỏ; `since<0` = reset (replay toàn bộ + `reset:true`). `?wait=<ms>` = long-poll: chờ tới khi có event mới hoặc hết `wait` (cap 30s) — chỉ `.py`, `.ps1` bỏ qua `wait` (HttpListener tuần tự, giữ request sẽ kẹt mọi call khác). Khi `reset:true` response kèm `perm_pending` = id các card perm (`perm-*` + `local-*`) còn sống ở bridge — UI dùng nó để mờ/khoá card replay lên nhưng đã hết hạn |
+| `/api/poll` | output mới từ session não ACP. `?since=<n>` con trỏ; `since<0` = reset (replay toàn bộ + `reset:true`). `?wait=<ms>` = long-poll: chờ tới khi có event mới hoặc hết `wait` (cap 30s). Khi `reset:true` response kèm `perm_pending` = id các card perm (`perm-*` + `local-*`) còn sống ở bridge — UI dùng nó để mờ/khoá card replay lên nhưng đã hết hạn |
 | `/api/permissions` | nội dung `permissions.json` — kèm key `unknown` khi có entry schema-lạ (forward-compat: entry không hiểu trả nguyên, không áp, không crash) |
 | `/api/connections` | nội dung `connections.json` |
 | `/api/config` | nội dung `config.json` |
@@ -117,7 +117,7 @@ dây — cap 10MB sau giải mã).
 | `/api/install-brain` | `{ok, running, state, id, step, log}` — tiến trình cài não (onboarding poll); state `running`/`done`/`error`; proc chết giữa chừng mà state file kẹt `running` → trả `error` (chỉ `.py`) |
 | `/api/pick-folder` | `{ok, supported}` — probe nút "duyệt folder" có hiện không (macOS osascript / Windows PowerShell / Linux zenity); OS nào không có cách → UI giấu nút, giữ ô gõ tay |
 | `/api/grants` | `{ok, grants:[{key, left}]}` — task grants đang sống (trust-harness ph-04): quyền ~15 phút CHỈ trong memory bridge (không ghi `exec-allowlist.json`); key = `kind|exe|folder`; `left` = giây còn lại. Chip portal "⚡ Đang tự cho phép" + nút Thu hồi. Restart bridge hoặc "Việc mới" → mất sạch |
-| `/api/repeat-suggest` | `{suggest:[{key, count, sample_prompt, kind}]}` — top 3 việc lặp ≥3 lần trong 30 ngày (no-llm-macro ph-02) → portal render chip "Lưu thành công cụ". Đếm **lazy lúc GET** (không IO nóng): `.py` đọc tail ≤512KB `chat-history.jsonl`, `.ps1` đếm trên EventStore RAM (restart đếm lại). `prompt_key` = lowercase + bỏ quoted/path/số; workflow đếm theo `wf:<id>` (kind `workflow`, event `wf_run` qua `/api/emit-event`). Lọc: dismissed (`.logs/repeat-dismissed.json`), prompt gọi skill/recipe có sẵn (`.devin/skills` + `skill-packs` + manifest), prompt của chính flow `/tao-cong-cu` |
+| `/api/repeat-suggest` | `{suggest:[{key, count, sample_prompt, kind}]}` — top 3 việc lặp ≥3 lần trong 30 ngày (no-llm-macro ph-02) → portal render chip "Lưu thành công cụ". Đếm **lazy lúc GET** (không IO nóng): đọc tail ≤512KB `chat-history.jsonl`. `prompt_key` = lowercase + bỏ quoted/path/số; workflow đếm theo `wf:<id>` (kind `workflow`, event `wf_run` qua `/api/emit-event`). Lọc: dismissed (`.logs/repeat-dismissed.json`), prompt gọi skill/recipe có sẵn (`.devin/skills` + `skill-packs` + manifest), prompt của chính flow `/tao-cong-cu` |
 
 ### POST
 
@@ -145,7 +145,7 @@ dây — cap 10MB sau giải mã).
 | `/api/bot` | `{action, ...}` | `create`/`activate`/`delete`/`rename` bot; `create` kẹp `instructions` ≤500 chữ + `recipes` chuẩn hoá `{command, meaning}` (≤20×~120) + cap 50 bot; activate/delete → **consent gate** `202` — card activate **preview trích `instructions`** (payload nạp mọi session) chứ không chỉ hiện tên; activate → cài skill thiếu + ghi `workspace/bot.md`; `id:null` → bỏ chọn |
 | `/api/bot-import` | `{file: "<base64 zip>"}` | bung bundle bot vào temp → trả `{preview:{stage,name,avatar,instructions,skills,needs,bundled}}`; chống zip-slip; body cap 8MB |
 | `/api/bot-import-confirm` | `{stage}` | ghi thật: cài skill (không đè) + thêm bot vào `bots.json`; KHÔNG tự activate; stage dùng một lần |
-| `/api/install-brain` | `{id}` hoặc `{id, login:true}` | cài não một nút (`tools/install-brain.py` — preset có `auto:true`, node portable trong `DATA/node`, không cần admin) hoặc mở terminal đăng nhập não (OAuth cần terminal thật, chích PATH `DATA/node` cho não cài lén). **Chỉ `.py`** (ps1 đã đóng băng). Máy đã onboard/fleet → **consent gate** `202 {pending, msg}`; máy chưa onboard → chạy luôn (nút bấm là consent, y hệt `/api/setup` lần đầu); POST lặp lúc đang cài = no-op |
+| `/api/install-brain` | `{id}` hoặc `{id, login:true}` | cài não một nút (`tools/install-brain.py` — preset có `auto:true`, node portable trong `DATA/node`, không cần admin) hoặc mở terminal đăng nhập não (OAuth cần terminal thật, chích PATH `DATA/node` cho não cài lén). Máy đã onboard/fleet → **consent gate** `202 {pending, msg}`; máy chưa onboard → chạy luôn (nút bấm là consent, y hệt `/api/setup` lần đầu); POST lặp lúc đang cài = no-op |
 | `/api/pick-folder` | — | mở hộp chọn folder native (macOS `osascript` / Windows WinForms `FolderBrowserDialog` qua `powershell -STA` / Linux `zenity`) → `{ok, path}` dạng `~/...`; serial một hộp (`_pick_folder_lock`), timeout/huỷ → `{cancelled:true}` (walkthrough `pick-file`, settings "+ thêm folder") |
 | `/api/reveal` | `{path}` | `open -R` / `explorer /select,` / `xdg-open` folder-chứa (highlight không thực thi file) — nút "Mở trong Finder" của walkthrough + chip 📂 trên path trong chat; cùng chống-oracle của check-path: chỉ dưới `~`, không `.devin`, không vùng nhạy; không tồn tại → lỗi |
 | `/api/upload-paste` | `{data, mime?}` | dán ảnh vào ô chat → ghi `workspace/inbox/paste-<ts>.<ext>`; `data` nhận data-URL hoặc base64 trần; whitelist mime (png/jpg/gif/webp/bmp); cap 10MB sau giải mã; tên file server tự đặt; trả `{ok, path}` tương đối để chèn vào prompt |
@@ -163,7 +163,7 @@ dây — cap 10MB sau giải mã).
 Không có API — chỉ GET file tĩnh. Đặc điểm:
 
 - **Host check**: chỉ nhận `Host:` thuộc `localhost`/`127.0.0.1`/`[::1]`
-  (mọi port) — chống DNS rebinding; Host khác/thiếu → 403. `serve.ps1`
+  (mọi port) — chống DNS rebinding; Host khác/thiếu → 403.
   miễn lo (http.sys chỉ bind prefix localhost).
 - Chặn đường dẫn chứa dotfiles (`.devin`, `.git`) — secrets của học viên
   nằm trong `.devin/`, không được lộ ra HTTP.
@@ -186,9 +186,9 @@ Không có API — chỉ GET file tĩnh. Đặc điểm:
 ## 4. ttyd :7681 — terminal (tuỳ chọn)
 
 Không spawn não trần — mọi đường đều qua **term-gate**
-(`tools/term-gate.sh` / `.ps1`, áp ở `start.sh`, `chat-terminal.ps1`,
-`tools/launcher.py`; `term-gate.cmd` chỉ còn là forwarder không-kèm-arg
-— `.cmd` không thể đọc `%1` an toàn, expansion re-parse → injection):
+(`tools/term-gate.sh` / `.ps1`, áp ở `start.sh`, `chat-terminal.py`,
+`tools/launcher.py`; trên Windows BẮT BUỘC `.ps1` — `.cmd` đã xoá vì
+không đọc `%1` an toàn, expansion re-parse → injection):
 
 ```
 ttyd -p 7681 -i 127.0.0.1 -W -a <gate>
@@ -196,8 +196,8 @@ ttyd -p 7681 -i 127.0.0.1 -W -a <gate>
 
 `-a` cho ttyd append `?arg=` của URL iframe vào cuối lệnh gate; portal
 (`app.js`) tự gắn `?arg=<BRIDGE_TOKEN>`. Gate đòi nhập đúng mã kết nối
-trong shell (sai 3 lần → thoát; `.sh` timeout 90s mỗi lần đọc — `.cmd`
-không có timeout được do `set /p`) rồi mới `exec <não>` —
+trong shell (sai 3 lần → thoát; `.sh` timeout 90s mỗi lần đọc) rồi mới
+`exec <não>` —
 macOS bọc thêm `sandbox-exec -f .devin/agent.sb`. `TROLY_TERM_STRICT=1`
 bỏ qua `?arg=` luôn hỏi tay — token qua argv lộ trong `ps` của máy
 multi-user. Trang web lạ mở được

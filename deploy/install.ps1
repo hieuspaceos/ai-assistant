@@ -38,7 +38,10 @@ function Rc($srcDir, $dstDir, [string[]]$extra) {
         exit 1
     }
 }
-$dirs = @("tools","web","extension","templates","docs","collector-web")
+# "python" = bundled interpreter của bản portable — start.bat bat buoc
+# %PY%, bo cai lay tu troly-*-win-portable.zip da gom san python\
+$dirs = @("tools","web","extension","templates","docs","collector-web",
+          "python")
 foreach ($d in $dirs) {
     Rc (Join-Path $src $d) (Join-Path $Dest $d) `
         @("/E","/XD","__pycache__",".shots","clone-work")
