@@ -84,11 +84,21 @@ cả skill files nhắc `.venv` (grep `.venv` trong `.devin/skills/` +
 
 ## Checklist done
 
-- [ ] start.bat: chạy được khi `python/` có mặt và khi thiếu (fallback
-  source/dev) — cả hai nhánh test tay
+- [x] start.bat: 2 nhánh PY (bundle `python\python.exe` + fallback
+  hệ thống) — static test trong test-distribution (`%~dp0python`,
+  PATH prepend `Lib\site-packages`, `py -3` fallback, apply-update
+  trước ext-bridge, `--check` sau). Chạy tay trên Windows = gate
+  ph-04.
 - [ ] ext-bridge lên :7684 bằng bundle python trên máy không có Python
-  hệ thống
-- [ ] `import openpyxl, docx` pass bằng `%PYDIR%\python.exe` từ bundle
+  hệ thống — **gate ph-04** (cần Windows thật)
+- [x] deps vendor đúng platform/abi: openpyxl import OK, docx compile
+  sạch, lxml giờ là `*.cp312-win_amd64.pyd`. `import docx` bằng
+  `python.exe` thật = gate ph-04.
+  ⚠ Vá được nhờ mục này: `pip install --target` trên macOS đã kéo
+  lxml wheel **darwin** vào bundle → `import docx` chết trên Windows.
+  build-win-portable giờ `pip download --platform win_amd64 --abi
+  cp312 --only-binary=:all:` rồi bung wheel.
 - [x] ensure-deps trên portable: exit 0 ngay (deps vendor sẵn); giả lập
-  thiếu dep → báo lỗi rõ, không cố tạo venv
+  thiếu dep → báo lỗi rõ, không cố tạo venv (test-distribution, fake
+  `python.exe` POSIX cả 2 chiều)
 - [x] Grep `.venv` trong skills/packs — tất cả nhắc đúng thứ tự ưu tiên

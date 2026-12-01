@@ -314,6 +314,45 @@ try:
     check(not os.path.exists(os.path.join(adata, "tools", "new.txt")),
           f"--rollback gỡ file mới (err={r.stderr.strip()[:80]})")
 
+    # ---------- start.bat: nhánh bundle python + móc update ----------
+    bat = open(os.path.join(ROOT, "start.bat"),
+               encoding="utf-8").read()
+    check("%~dp0python" in bat and "python.exe" in bat,
+          "start.bat resolve bundle python\\python.exe")
+    check("Lib\\site-packages" in bat and "%PATH%" in bat,
+          "start.bat prepend PATH bundle site-packages")
+    check("py -3" in bat, "start.bat fallback python hệ thống (dev)")
+    check("apply-update.py" in bat, "start.bat gọi apply-update")
+    check("update.py" in bat and "--check" in bat,
+          "start.bat móc update --check nền")
+    # apply-update phải chạy TRƯỚC ext-bridge (áp giữa hai lần boot —
+    # code file chưa bị process con khoá)
+    check(bat.find("apply-update.py") < bat.find("ext-bridge.py"),
+          "apply-update chạy trước khi mở bridge")
+
+    # ---------- ensure-deps nhánh bundle (fake python.exe POSIX) ----------
+    if sys.platform != "win32":
+        for want_rc, label in ((0, "đủ dep"), (1, "thiếu dep")):
+            ed = os.path.join(tmp, f"ed-{want_rc}")
+            os.makedirs(os.path.join(ed, "python"))
+            open(os.path.join(ed, "requirements.txt"),
+                 "w").write("openpyxl>=3.1.0,<4\n")
+            fexe = os.path.join(ed, "python", "python.exe")
+            open(fexe, "w").write(
+                "#!/bin/sh\nexit %d\n" % (0 if want_rc == 0 else 1))
+            os.chmod(fexe, 0o755)
+            rr = subprocess.run(
+                [sys.executable,
+                 os.path.join(TOOLS, "ensure-deps.py"), ed],
+                capture_output=True, text=True, timeout=30)
+            check(rr.returncode == want_rc,
+                  f"ensure-deps bundle {label} → exit {want_rc}")
+            check(not os.path.exists(os.path.join(ed, ".venv")),
+                  f"ensure-deps bundle {label} → không tạo .venv")
+            if want_rc == 1:
+                check("portable" in rr.stdout,
+                      "thiếu dep → báo cài lại zip, không tự vá bundle")
+
     # ---------- pack ----------
     pack = {
         "org": "TST", "pack_version": 1,

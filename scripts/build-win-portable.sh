@@ -66,13 +66,21 @@ rm -f "$BUNDLE/workspace/bot.md"
 find "$BUNDLE" -name '__pycache__' -type d -exec rm -rf {} + 2>/dev/null || true
 find "$BUNDLE" -name '*.pyc' -delete -o -name '*.bak' -delete
 
-# --- 5. vendor deps vào bundle (build chạy trên macOS — target thẳng) ---
-# --no-compile: bỏ *.pyc biên dịch cho macOS — Windows tự sinh lại.
-# Deps hiện tại (openpyxl, python-docx) pure-python nên cài được.
-# ⚠ Nếu thêm dep có binary wheel (numpy…): phải `pip download
-# --platform win_amd64 --only-binary=:all:` rồi bung vào.
-python3 -m pip install --quiet --no-compile --disable-pip-version-check \
-    --target "$BUNDLE/python/Lib/site-packages" -r requirements.txt
+# --- 5. vendor deps vào bundle: TẢI WHEEL WINDOWS cp312 rồi bung ---
+# pip install --target lấy wheel của OS ĐANG CHẠY — build trên macOS sẽ
+# kéo lxml .so darwin vào bundle → import docx chết trên Windows.
+# Phải download đúng platform/abi của embeddable (win_amd64 + cp312)
+# rồi unzip từng wheel — wheel là zip chứa sẵn package + dist-info.
+mkdir -p "$BUNDLE/python/Lib/site-packages"
+WHEELS="$(mktemp -d)"
+python3 -m pip download --quiet --disable-pip-version-check \
+    --platform win_amd64 --implementation cp --python-version 3.12 \
+    --abi cp312 --only-binary=:all: \
+    -d "$WHEELS" -r requirements.txt
+for w in "$WHEELS"/*.whl; do
+    unzip -q -o "$w" -d "$BUNDLE/python/Lib/site-packages"
+done
+rm -rf "$WHEELS"
 
 # --- 6. zip + secret-scan (chung gate với build-release.sh) ---
 ZIP="$OUT/troly-$VER-win-portable.zip"
