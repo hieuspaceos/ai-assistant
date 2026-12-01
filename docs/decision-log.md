@@ -3,6 +3,35 @@
 Các quyết định kiến trúc và **tại sao** — để sau này không gỡ ngược lại
 vì quên lý do. Mới nhất lên đầu.
 
+## 2026-11-30 — Task grant memory-only, portable lane, skill-verify tĩnh
+
+- **`task_grants` chỉ trong RAM bridge — KHÔNG ghi
+  `exec-allowlist.json`** (cross-check audit-3 M1, trust-harness
+  ph-04): grant "cho phép trong tác vụ" là quyết định có HẠN (~15
+  phút) của người đang ngồi máy; allowlist file là quyết định BỀN của
+  chủ máy — viết grant vào file = leo quyền tạm thành vĩnh viễn.
+  Hệ quả: restart bridge / "Việc mới" / revoke xoá sạch; TTL ngắn
+  không cần màn hình quản lý — chip portal + `/api/grants` đủ.
+- **Lane Windows portable dùng Python embeddable thay exe
+  PyInstaller** (win-portable-python): embeddable zip của python.org
+  đã ký PSF → né SmartScreen/AV-flag mà không cần mua cert; build
+  được trên macOS (không cần Windows box); `python/` nằm NGOÀI
+  whitelist `CODE_DIRS/CODE_FILES` → update không bao giờ đè
+  interpreter của bundle. Lane in-place (`DATA==SRC`) vá lỗ
+  "stage-không-bao-giờ-áp" bằng `tools/apply-update.py` trong
+  `start.bat` — apply TRƯỚC khi mở bridge vì launcher.apply_pending
+  early-return ở lane này. `TroLyAI.exe` lane giữ nguyên — exe vẫn
+  build được, portable chỉ là lane thêm.
+- **`/api/skill-verify` serve file tĩnh qua bridge, không mở
+  exception dotfile trong serve.py** (ph-02): `.devin/` bị chặn
+  dotfile là tính năng — nới một lỗ cho `SKILL.md` là thêm bề mặt;
+  bridge đọc file hệ thống được nên portal hỏi qua API.
+- **Community pack merge CHỈ-THÊM** (keep-moat ph-02): skill cộng
+  đồng ship trong release zip (đã verify ed25519 ở tầng zip) →
+  merge chỉ copy vào chỗ trống, không đè skill học viên tự tạo;
+  `/api/skills-sync` idempotent để máy cũ nhận skill mới sau mỗi
+  update mà không cần re-setup.
+
 ## 2026-11-27 (b) — Chốt 19 quyết định + thứ tự triển khai các plan
 
 Owner duyệt toàn bộ đề xuất trong 4 plan đang chờ (ghi "ĐÃ CHỐT"

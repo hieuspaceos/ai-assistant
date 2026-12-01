@@ -26,8 +26,10 @@ chạy bằng `start.sh` + `tools/*.py`.
 `workspace/config.json` → `language`. Skill đang dùng được cài từ
 `.devin/skill-packs/<language>/`.
 
-**Runtime:** Devin CLI (`devin`, `devin acp`) — agent chính là Devin,
-portal/bridge chỉ là lớp hiển thị và điều khiển.
+**Runtime:** não = agent CLI nói chuẩn ACP, đổi được qua `brain.json`
+(mặc định Devin `devin acp`; preset Gemini/OpenCode/Goose native,
+Codex/Claude Code qua adapter) — portal/bridge chỉ là lớp hiển thị
+và điều khiển.
 
 ## Core Requirements
 

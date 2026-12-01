@@ -106,12 +106,18 @@ extension = cánh tay trên trình duyệt · serve.py = file tĩnh.
      `value_hash` (bind của card: host + label + hash field ngữ nghĩa)
      + cap tiền (đồng); chỉ task `source=="user"` — việc beacon/
      schedule/watch không hưởng phê duyệt đứng của người.
-  3. **Task grant** — `grant` đi kèm `/api/prompt` (groundwork cho task
-     do bên thứ ba tạo), truyền vào audit.
+  3. **Task grants** — hai cơ chế: (a) `grant` đi kèm `/api/prompt`
+     (groundwork cho task do bên thứ ba tạo), truyền vào audit; (b)
+     `task_grants` memory-only (ph-04) — option "Cho phép trong tác
+     vụ" trên card ghi key `kind|exe|folder` TTL ~15 phút; action
+     khớp sau đó auto-pass `who=grant`. CHỈ trong RAM bridge —
+     không ghi `exec-allowlist.json` (đó là quyết định bền của chủ
+     máy); restart bridge / "Việc mới" / nút Thu hồi → xoá sạch.
   4. **Exec allowlist** `.devin/exec-allowlist.json` — glob auto-duyệt
      `perm:auto` (lọc metachar, match field lệnh thật).
   5. **Card** — advisor lane (não phụ, xem mục 6) soi action trước khi
-     hiện card; `remember` → ghi standing rule.
+     hiện card; `remember` → ghi standing rule; nút `__task_grant__`
+     (confirm 2 nhấn trong UI) → ghi task grant ở bước 3b.
   Card hết TTL → `perm_expired` cho UI + lỗi JSON-RPC `-32800` cho não +
   audit `expired` (không còn card treo/ não chờ vô hạn). Mọi quyết định
   (button/typed-yes/standing/auto/expired) ghi một dòng vào
@@ -128,6 +134,18 @@ extension = cánh tay trên trình duyệt · serve.py = file tĩnh.
 - Sandbox ghi file: chỉ `.html` dưới `workspace/`; tự tạo `.bak` trước
   khi ghi đè; "xoá bài" là move vào `workspace/.trash/` chứ không xoá
   hẳn. Chi tiết endpoint: `api-reference.md`.
+- **Checkpoint + Hoàn tác** (trust-harness ph-01): đầu mỗi lượt não,
+  bridge chụp snapshot vùng-ghi vào `workspace/.trash/checkpoints/
+  <run_id>/` — hardlink file không đổi nên incremental rẻ; file >50MB
+  và phần vượt 500MB/lượt bỏ khỏi snapshot (ghi `skipped`); giữ 20
+  checkpoint gần nhất + tổng ≤2GB. Nút "↩ Hoàn tác" trên chip →
+  `/api/undo?turn=N`: file sửa/xoá trả bản cũ, file tạo-mới move vào
+  `.trash/undo-<ts>/`; một turn chỉ undo một lần.
+- **Repeat-suggest** (no-llm-macro ph-02): `GET /api/repeat-suggest`
+  đếm lazy prompt lặp ≥3 lần/30 ngày (`.py` tail `chat-history.jsonl`,
+  `.ps1` EventStore RAM) → portal hiện chip "Lưu thành công cụ" dẫn
+  vào `/tao-cong-cu`; `/api/skills-sync` merge skill pack
+  `community/` vào `.devin/skills/` chỉ-thêm-không-đè sau update.
 
 ### 3. ttyd — :7681 (tuỳ chọn)
 - **Mục đích:** chế độ Terminal — `ttyd -p 7681 -W -a <gate>` nhúng CLI
@@ -256,4 +274,10 @@ extension = cánh tay trên trình duyệt · serve.py = file tĩnh.
 - Tất cả bind `127.0.0.1` — không lộ ra LAN.
 - Không process nào tự khởi động lại — chết thì `start.sh`/`start.bat`
   chạy lại; health check ngay trong launcher (portal + chat-bridge).
+- **Lane Windows portable** (zip `build-win-portable.sh` — Python
+  embeddable kèm sẵn, không cần cài): `start.bat` chạy
+  `tools/apply-update.py` áp staged update TRƯỚC khi mở bridge (lane
+  này `DATA==SRC` nên `launcher.apply_pending` không chạy), rồi mới
+  spawn bridge + `update.py --check` nền. `python/` nằm ngoài
+  whitelist copy → interpreter của bundle không bị update đè.
 - Log: `<root>/.logs/{portal,chat-bridge,ext-bridge,ttyd}.log`.

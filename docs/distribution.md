@@ -109,6 +109,9 @@ Máy áp qua `apply-pack.py` (beacon gọi khi inbox có `pack`):
 
 ```bash
 bash scripts/build-release.sh 1.0.3        # cổng đầy đủ → releases/1.0.3/
+bash scripts/build-win-portable.sh         # zip portable Windows (Python
+                                           # embeddable pin-sha256 + deps
+                                           # vendor sẵn — chạy trên macOS)
 # đẩy origin (file tĩnh)
 scp releases/1.0.3/* vps:site/releases/
 # hoặc đẩy thẳng vào collector của một cty — cần "release_key" trong

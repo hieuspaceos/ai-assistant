@@ -56,10 +56,18 @@ query string (Cloudflare caches by URL).
    Permission cards have a 10-minute TTL (an expired card greys out and
    tells the brain it timed out — nothing hangs forever), a **"don't
    ask again"** checkbox that builds a *standing rule* auto-approving
-   the exact same action next time, and accept the typed phrase
-   "đồng ý" as a button press (only when exactly one card is open — a
-   bare "ok" never counts). If the bridge restarts mid-task, the chat
-   says so instead of silently losing the pending work.
+   the exact same action next time, a **"Cho phép trong tác vụ"**
+   button (two-click confirm) that grants the matching kind of action
+   a ~15-minute pass kept only in bridge memory — the yellow
+   "⚡ Đang tự cho phép" chip counts it down and revokes — and accept
+   the typed phrase "đồng ý" as a button press (only when exactly one
+   card is open — a bare "ok" never counts). If the bridge restarts
+   mid-task, the chat says so instead of silently losing the pending
+   work. Each turn also leaves an **↩ Hoàn tác** chip — the bridge
+   snapshots writable folders into `workspace/.trash/checkpoints/`
+   before the brain runs, so one click restores files the turn
+   changed (file >50MB and past 500MB/turn aren't snapshotted; the
+   20 most recent checkpoints are kept).
 5. The agent asks: which tools do you use? What repetitive work eats
    your time? → drafts a plan → the learner approves it.
 6. For each pain point it packages a **tool**: a new skill
@@ -200,6 +208,7 @@ ai-assistant/
 ├── tools/beacon.py/.ps1       # fleet beacon — push-only snapshot 15' → collector (fleet machines only)
 ├── tools/collector.py         # fleet collector: pairing/approve/revoke/repair, license check, dashboard, release+pack store
 ├── tools/update.py            # pull signed release: no-redirect → sha256 → ed25519 → stage → apply at boot + rollback
+├── tools/apply-update.py      # apply staged update on the in-place portable lane (DATA==SRC — start.bat calls it before the bridge); --rollback restores backup-code-*
 ├── tools/apply-pack.py        # apply org pack — trust.tier is caller-scoped authority: agent/user tier may only carry skills (a pack writing rules/allowlist/brain is rejected whole); org tiers also get managed_only (quarantine user-installed skills → .devin/skills-off/, reversible) + rules_prepend_md; every applied skill stamped in .devin/skill-origins.json
 ├── scripts/make-license.py      # vendor: sign license.json (HMAC org|seats|expiry|issued)
 ├── scripts/sign-release.py      # vendor: sign release offline — uses tools/ed25519.py + tools/vendor-pubkey (private key never in repo)
@@ -207,9 +216,14 @@ ai-assistant/
 ├── tools/backup.py            # snapshot .devin/ + workspace/ before update/pack-apply
 ├── tools/content_guard.py     # UNTRUSTED-content wrapper (+ LLM special-token strip), injection detect, env allowlist scrub
 ├── tools/install-brain.py/.ps1 # one-button brain install for auto:true presets (Gemini=portable Node, Devin=installer)
-├── tools/ensure-deps.py        # private .venv in the data dir for skill deps (openpyxl, python-docx) — idempotent, runs at boot
+├── tools/ensure-deps.py        # private .venv in the data dir for skill deps (openpyxl, python-docx) — idempotent, runs at boot; on the portable lane it verifies the bundled site-packages instead
+├── tools/skill_lint.py         # SKILL.md lint for bank-bound skills (strict new / advisory shipped)
+├── tools/export-skills.sh      # release-side: bundle skill-packs → public troly-skills repo (one-way, Agent Skills registry)
+├── tools/gom-file.py / nen-anh.py  # atomic helpers for workflow macros (/gom-file, /nen-anh via fs-op tool)
 ├── tools/render-video.py + scene-player.html + tts-vieneu.py  # dormant media pipeline (kept for later — the default tool flow doesn't use it)
-├── tests/test-*.py            # stdlib smoke tests: bridge endpoints, .py↔.ps1 parity, fleet lifecycle, worker 2-tier, packs sync, walkthrough schema, consent stack (standing/advisor/task-source/typed-yes/hash-chain), org rules, trust tiers, habit, fs-op, plan-status
+├── scripts/build-win-portable.sh   # Windows portable zip: PSF-signed Python embeddable (pinned sha256) + vendored deps — runs on macOS, no Windows box needed
+├── scripts/secret-scan.py          # shared secret-scan gate for release zips (build-release.sh + build-win-portable.sh)
+├── tests/test-*.py            # stdlib smoke tests: bridge endpoints, .py↔.ps1 parity, fleet lifecycle, worker 2-tier, packs sync, walkthrough schema, consent stack (standing/advisor/task-source/typed-yes/hash-chain/task-grants), org rules, trust tiers, habit, fs-op, checkpoint/undo, repeat-suggest, plan-status
 ├── worker/                    # port of collector.py → Cloudflare Workers + D1 + R2 (hosted tier, /fleet/)
 ├── collector-web/             # fleet dashboard: login (account or admin key) + role-based tabs
 ├── deploy/                    # company install kit: install.ps1/sh, DEPLOY.md, force-install.md, vendor-infra.md
@@ -230,12 +244,15 @@ ai-assistant/
 │   ├── skill-packs/
 │   │   ├── vi/                # Vietnamese skills (/phong-van /huong-dan /doc-zalo /clone-trang …)
 │   │   ├── en/                # English skills (/interview /guide /read-zalo /clone-page …)
-│   │   └── recipes/           # <lang>.json — sidebar recipes written to manifest on setup
+│   │   ├── community/         # curated community skills shipped in releases (merged add-only via /api/skills-sync)
+│   │   ├── roles/             # role templates for the bot builder (<id>.json)
+│   │   ├── skill-map.json     # vi↔en skill name mapping
+│   │   └── recipes/           # <lang>.json + community.json — sidebar recipes written to manifest
 │   └── agents/
 │       ├── slide-builder.md   # subagent that builds slides.html — kept for later, not called by default
 │       └── video-builder.md   # subagent: shooting script + video.mp4 — kept for later, not called by default
 ├── extension/                 # "Trợ Lý AI" MV3 extension — drives the real browser
-└── workspace/                 # the personalized course + config/permissions/connections + standing.json ("don't ask again" rules) + .turn-state.json + .trash/ + tasks/<slug>/ (multi-session work ledger) + clone-work/<site>/ (gitignored — local DOM refs)
+└── workspace/                 # learner data: manifest/config/permissions/connections/learner.json (interview memory) + bots.json + workflows/ + standing.json ("don't ask again" rules) + .turn-state.json + .trash/ (incl. checkpoints/<turn>/ for ↩ Hoàn tác) + tasks/<slug>/ (multi-session work ledger) + clone-work/<site>/ (gitignored — local DOM refs)
 ```
 
 ## Design philosophy

@@ -9,7 +9,7 @@ Bản đồ file theo vai trò. Inventory thật: `git ls-files`.
 | `AGENTS.md` | Persona "giáo viên ELI10" + quy tắc an toàn — áp cho mọi session agent |
 | `README.md` | Giới thiệu + cấu trúc folder |
 | `SETUP.md` | Hướng dẫn cài cho học viên (Windows Terminal, Devin CLI, ttyd) |
-| `start.bat` / `start.sh` | Launcher: serve :8080 + chat-bridge :7682 + ext-bridge :7684 + ttyd :7681 (chỉ khi `config.terminal` — mặc định TẮT, tiết RAM) + mở browser |
+| `start.bat` / `start.sh` | Launcher: serve :8080 + chat-bridge :7682 + ext-bridge :7684 + ttyd :7681 (chỉ khi `config.terminal` — mặc định TẮT, tiết RAM) + mở browser. `start.bat` (portable lane) chạy `apply-update.py` áp staged update TRƯỚC khi mở bridge + `update.py --check` nền sau |
 | `brain.json` | "Não" agent đang dùng — `{id,label,cmd,args,terminal}`; mặc định devin, đổi trong onboarding/panel Cài đặt hoặc `POST /api/brain`. Field phụ `advisor {cmd,args,timeout}` (tuỳ chọn, ph-03) = não rẻ soi action gated trước card — giữ nguyên khi đổi não chính |
 
 ## tools/ — các bridge và tiện ích (chỉ runtime — ship vào bản cài)
@@ -42,6 +42,9 @@ Bản đồ file theo vai trò. Inventory thật: `git ls-files`.
 | `audit_verify.py` | Verify consents.jsonl hash-chain OFFLINE (`seq`+`prev=sha256(bytes-dòng-trước)`): báo break từng dòng, truncation qua `.head`, legacy entries; `--export` xuất report JSON (pin `head_hash` ở collector sau này) |
 | `plan_status.py` | `plans/status.json` = bản máy của INDEX.md (Anthropic: model ít tự ý sửa JSON hơn Markdown): `--set <id> <status>` / `--rm` / `--check` so INDEX (full-id đầu dòng + short-name khớp slug folder; dòng không-x thắng `[x]`; `blocked` không biểu diễn được trong INDEX → không tính lệch) / list |
 | `backup.py` | Snapshot `.devin/`+`workspace/` trước update/pack-apply — giữ 5 bản |
+| `skill_lint.py` | Lint SKILL.md trước khi vào bank (consent-harden ph-02): `skill_ok()` strict cho skill mới/unpack, advisory-warn cho skill đã ship — chặn "công thức" chứa lệnh ẩn tự-duy-trì qua phiên |
+| `export-skills.sh` | keep-moat ph-03: bung `.devin/skill-packs/{vi,en,community}` ra repo public `troly-skills` (một chiều, registry Agent Skills) — chạy lúc release |
+| `gom-file.py` / `nen-anh.py` | Helper lệnh dạng atomic cho workflow macro (no-llm-macro ph-01) — gom folder theo loại / nén+đổi tên ảnh; skill `/gom-file`+`/nen-anh` và recipe gọi qua `fs-op tool` |
 
 ## tests/ — test suite (stdlib, KHÔNG ship vào bản cài)
 
@@ -68,6 +71,7 @@ Bản đồ file theo vai trò. Inventory thật: `git ls-files`.
 | `test-fs-op.py` | `/api/fs-op`: vùng ghi `perm_allows_write`, delete→.trash, tool whitelist + denylist argv |
 | `test-consent-chain.py` | harness-lessons ph-04: hash-chain `seq`+`prev` trong consents.jsonl, `audit_verify` tamper/truncate/legacy, head file, ps1 static parity |
 | `test-checkpoint.py` | trust-harness ph-01: checkpoint begin/end/diff, undo (sửa→bản cũ, tạo→.trash, xoá→trả lại, 2 lần→409, prune→404), hardlink incremental, prune 20, perf |
+| `test-task-grant.py` | trust-harness ph-04: task grant memory-only — card→grant→auto-pass cùng pattern, pattern khác vẫn hỏi, revoke→hỏi lại, new-task→mất, TTL hết, deny vẫn chặn, `exec-allowlist.json` không bị đụng |
 | `test-repeat-suggest.py` | no-llm-macro ph-02: `_repeat_key` normalize, đếm ≥3, lọc dismissed/skill/tao-cong-cu, `wf_run` kind workflow, ts 30d, top3, dismiss persist |
 | `test-plan-status.py` | harness-lessons ph-02: `plans/status.json` parse + enum + folder tồn tại, `--check` bắt lệch INDEX trên bản copy |
 | `test-permissions-schema.py` | permissions.json: deny entries, special-path tokens, forward-compat unknown |
@@ -141,7 +145,8 @@ Bản đồ file theo vai trò. Inventory thật: `git ls-files`.
 | `exec-allowlist.json` | Glob auto-duyệt — lọc metachar, match trên field lệnh thật |
 | `skill-packs/vi/` | 21 skill tiếng Việt (/phong-van /huong-dan /doc-zalo /tao-cong-cu …) |
 | `skill-packs/en/` | 21 skill English tương ứng (/interview /guide /read-zalo /make-tool …) |
-| `skill-packs/recipes/` | `<lang>.json` — recipes sidebar theo ngôn ngữ, `/api/setup` ghi vào manifest |
+| `skill-packs/community/` | Skill cộng đồng từ repo public `troly-skills` (keep-moat ph-02) — ship trong zip release; `_merge_community_pack` (setup + `/api/skills-sync`) merge CHỈ-THÊM vào `.devin/skills/`, không đè skill tự tạo |
+| `skill-packs/recipes/` | `<lang>.json` — recipes sidebar theo ngôn ngữ, `/api/setup` ghi vào manifest; `community.json` = recipes của pack cộng đồng (skills-sync append theo command chưa có) |
 | `agents/slide-builder.md` | Subagent dựng `slides.html` — GIỮ LẠI cho sau này, luồng phỏng vấn không gọi |
 | `agents/video-builder.md` | Subagent `video-script.md` + `video.mp4` — GIỮ LẠI, luồng không gọi |
 
@@ -252,4 +257,6 @@ ritual đọc-sổ đầu session).
   (+ test-fakebrain.cs build cho CI Windows); consent stack:
   test-consent-flow, test-approval-bind, test-standing, test-advisor,
   test-task-source, test-org-rules, test-trust-tier, test-habit,
-  test-fs-op, test-permissions-schema, test-skill-lint, test-moweb-loop.
+  test-fs-op, test-permissions-schema, test-skill-lint, test-moweb-loop,
+  test-consent-chain, test-plan-status; trust-harness: test-checkpoint,
+  test-task-grant; no-llm-macro: test-repeat-suggest.

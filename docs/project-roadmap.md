@@ -8,12 +8,25 @@ việc hoặc đổi ưu tiên.
 - Portal + Chat/Terminal qua não ACP (mặc định `devin acp`) + ttyd
 - Não đổi được: `brain.json` + `/api/brain` + bước chọn não trong
   onboarding và panel Cài đặt (Gemini/Codex/Claude/OpenCode/Goose)
-- Consent stack: org rules → standing rules → task grant → exec
-  allowlist → card (+ advisor lane tuỳ chọn); TTL card, typed-yes,
-  turn-state + interrupted, consents.jsonl audit **hash-chained**
-  (`seq`+`prev` tamper-evident, `audit_verify.py` offline), task.source;
+- Consent stack: org rules → standing rules → task grants (memory-only
+  ~15', nút `__task_grant__` + chip ⚡ thu hồi) → exec allowlist →
+  card (+ advisor lane tuỳ chọn); TTL card, typed-yes, turn-state +
+  interrupted, consents.jsonl audit **hash-chained** (`seq`+`prev`
+  tamper-evident, `audit_verify.py` offline), task.source;
   permissions `deny` + special-path tokens; trust tier + managed_only
   + skill provenance cho pack cty
+- Trust harness: checkpoint `.trash/checkpoints/` + nút ↩ Hoàn tác
+  (`/api/undo`, hardlink incremental, cap 20/2GB); hợp đồng `verify:`
+  trong SKILL.md → chip xanh/đỏ sau `/skill` (`/api/skill-verify` +
+  `count-glob`); doc-zalo 2-gate trước khi gửi tin
+- No-LLM macro: `/api/fs-op` chuỗi bước file/tool không tốn não;
+  `/api/repeat-suggest` chip "Lưu thành công cụ" cho việc lặp ≥3 lần
+- Skill bank hai chiều: pack `community/` merge chỉ-thêm
+  (`/api/skills-sync`), `tools/export-skills.sh` → repo public
+  `troly-skills` (registry Agent Skills — chờ tạo repo + submit)
+- Lane Windows portable: zip `build-win-portable.sh` (Python
+  embeddable ký-PSF, deps vendor sẵn) + `apply-update.py` vá staged
+  update lane in-place — chờ verify trên Windows thật
 - Harness: plans/INDEX.md + status.json bản-máy (`plan_status.py
   --check`), brain `quirks` hiển thị, `workspace/tasks/<slug>/` sổ
   việc kéo-dài nhiều session

@@ -145,7 +145,7 @@ org rules (.devin/rules/*.json)   deny → lỗi não + perm:deny · ask → ép
         ↓
 standing rules (standing.json)    khớp đủ bind + cap + source==user → auto-pass
         ↓
-task grant (/api/prompt grant)    groundwork — truyền vào audit
+task grants (memory-only)         khớp kind|exe|folder + còn TTL → who=grant
         ↓
 exec allowlist                    glob khớp lệnh thật → perm:auto
         ↓
@@ -171,6 +171,17 @@ CARD                              button / typed-yes / hết TTL
   không hưởng phê duyệt đứng của người. Dedupe theo `value_hash` (tick lại việc y
   hệt → ghi đè, không nhân đôi). Thêm rule chỉ qua tick-card;
   `POST /api/standing` xoá = giảm quyền → không gate.
+- **Task grants** (trust-harness ph-04) — quyền "cho phép trong tác
+  vụ này": card non-native kèm option `__task_grant__` (nút confirm
+  2 nhấn); bấm → bridge ghi `task_grants[kind|exe|folder]` CHỈ trong
+  RAM, TTL 900s (`TROLY_GRANT_TTL`). Action khớp sau đó auto-pass
+  `who=grant`. KHÔNG ghi `exec-allowlist.json` — file đó là quyết
+  định bền của chủ máy, grant 15 phút không được leo thành bền.
+  Restart bridge / `POST /api/new-task` / `POST /api/grants/revoke`
+  (chip portal "⚡ Đang tự cho phép" + GET `/api/grants`) xoá sạch.
+  Card không có option `allow*` nào → không ghi grant (chặn grant
+  "ma" khi chủ thật ra từ chối). Card native macOS không có option
+  này; `/api/prompt` body `grant` vẫn là groundwork audit riêng.
 - **Card TTL 600s** — hết hạn: `perm_expired` (UI xám card), lỗi
   JSON-RPC `-32800` cho não (không chờ vô hạn), audit `expired`.
 - **Typed-yes**: fold "đồng ý"/"gửi đi"/"duyệt"/"cho phép" + đúng MỘT
@@ -180,7 +191,8 @@ CARD                              button / typed-yes / hết TTL
 - **Audit** `.logs/consents.jsonl` — append-only, mọi quyết định một
   dòng TRƯỚC khi forward: `{audit_id, action, summary≤200, who, at,
   decided, result≤80, source, bind?, grant?, advisor?}`. `who` ∈
-  `button`/`typed-yes`/`standing`/`auto`/`expired`/`macro`. `grant`
+  `button`/`typed-yes`/`standing`/`grant`/`auto`/`expired`/`macro`
+  (`grant` = auto-pass bởi task grant memory-only). `grant`
   giữ `{created_by, grant_scope, expires}` của task. Audit hỏng không
   được giết consent flow (try/catch trọn).
   **Hash-chain** (harness-lessons ph-04): mỗi dòng thêm `seq` +
@@ -362,7 +374,7 @@ vẫn kẹp.
   chặn cuối cho mọi lệnh ngoài list.
 - `POST /api/emit-event`: endpoint nội bộ cho bridge/tool phát event
   phụ vào event stream — whitelist type (`inj_suspect`, `perm:auto`,
-  `env_scrub`, `loop_detected`, `warn`), field lọc qua whitelist +
+  `env_scrub`, `loop_detected`, `warn`, `wf_run`), field lọc qua whitelist +
   `source` (mặc định `beacon`), vẫn cần bridge token. `err` CỐ Ý không
   nhận — broadcast `err` clear toàn bộ card đang mở + mark lượt done;
   `pack_applied`/`update_applied` cũng không nhận (agent tự báo giả
@@ -376,8 +388,16 @@ vẫn kẹp.
   (chi tiết `clone-pipeline.md`).
 - Form/giỏ hàng/đăng nhập trong clone là giả lập — phải báo học viên,
   không để họ tưởng form gửi thật.
-- `.bak` chỉ giữ một bản trước — là lớp "undo một bước", không phải
-  backup; mốc quan trọng thì copy tay.
+- `.bak` chỉ giữ một bản trước — là lớp "undo một bước" cho save-page,
+  không phải backup; mốc quan trọng thì copy tay.
+- **Checkpoint + undo** (trust-harness ph-01): bridge tự chụp snapshot
+  vùng-ghi đầu mỗi lượt vào `workspace/.trash/checkpoints/<run_id>/`
+  (hardlink — file không đổi không tốn chỗ; >50MB/vượt 500MB một
+  lượt bỏ khỏi snapshot; giữ 20 + tổng ≤2GB). `/api/undo?turn=N`
+  trả file về bản trước lượt — ghi trực tiếp vùng-ghi nên chỉ chạy
+  khi `prompt_lock` rảnh (lượt đang chạy → 409), một turn undo một
+  lần (`used` flag — chặn trả đè file người sửa tay sau undo). File
+  tạo-mới bị hoàn tác move vào `.trash/undo-<ts>/`, không xoá hẳn.
 
 ## Extension — mặt tấn công cần biết
 

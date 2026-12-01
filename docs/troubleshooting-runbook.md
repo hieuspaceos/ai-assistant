@@ -34,6 +34,7 @@ python3 tests/test-habit.py          # /api/habit save/fail → retired
 python3 tests/test-fs-op.py          # /api/fs-op vùng ghi + trash + tool whitelist
 python3 tests/test-consent-chain.py  # hash-chain consents.jsonl + audit_verify + head
 python3 tests/test-checkpoint.py     # checkpoint/undo trust-harness ph-01 (unit, workspace giả)
+python3 tests/test-task-grant.py     # task grant memory-only ph-04 (live loop: card→grant→auto-pass→revoke)
 python3 tests/test-repeat-suggest.py # chip "lưu thành công cụ" no-llm-macro ph-02 (unit, history giả)
 python3 tests/test-permissions-schema.py  # deny + special-path + forward-compat
 python3 tests/test-plan-status.py    # plans/status.json ↔ INDEX.md không lệch
@@ -192,6 +193,8 @@ gửi support: Cài đặt → "Gói nhật ký lỗi" → zip `.logs/` (trừ
 | Pill vàng "Extension bản cũ" | `extVersion` extension ≠ manifest trong payload | Cập nhật app trước → `brave://extensions` (hoặc `chrome://extensions`) → gỡ "Trợ Lý AI" → Load unpacked lại folder `extension/`; mã kết nối tự ghép lại khi mở portal |
 | Banner không hiện dù có release | portal offline / GitHub API timeout 5s | Bình thường — kiểm lại khi có mạng; không ảnh hưởng việc học |
 | 401 toàn bộ sau khi đổi máy/xoá token | `bridge.token` mới, phiên cũ hết hạn | Extension tự ghép lại khi portal mở bằng file `start`; khẩn cấp: ⚙ Cài đặt → "Mã kết nối" → dán vào options extension |
+| Portable Windows: update tải về nhưng không áp | `apply-update.py` chỉ chạy lúc `start.bat` mở app — staged update nằm chờ trong `.devin/update-stage/` | Mở lại app bằng `start.bat` (KHÔNG mở bridge tay); apply hỏng → rollback `python\python.exe tools\apply-update.py --rollback` |
+| Chip "⚡ Đang tự cho phép" hiện mãi | task grant chỉ sống ~15 phút trong RAM bridge | Bấm Thu hồi trên chip, hoặc nút "＋ Việc mới" — restart bridge cũng xoá sạch |
 
 ## 9. Triển khai cty — lỗi hay gặp khi cài hàng loạt
 

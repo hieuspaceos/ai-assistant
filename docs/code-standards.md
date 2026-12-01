@@ -48,8 +48,8 @@ chỉ có Python chuẩn + PowerShell + browser** — mọi file mới phải ch
 - Format frontmatter + checklist, xem `skills-system.md`.
 - Ghi **bẫy thật đã gặp**, không viết lý thuyết — skill sống nhờ kinh
   nghiệm tích luỹ, mỗi lần clone/test lòi lỗi mới thì vá vào skill.
-- `clone-trang` và `trang-moi` không nằm trong skill-packs (cài trực
-  tiếp); skill đồng bộ pack thì sửa cả `skills/` lẫn `skill-packs/`.
+- Skill đồng bộ pack thì sửa cả `.devin/skills/` lẫn `skill-packs/vi/`
+  (kèm bản en tương ứng) — `test-packs.py` bắt lệch.
 
 ## Rejection patterns — đừng làm
 
