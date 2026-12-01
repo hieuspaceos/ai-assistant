@@ -42,7 +42,9 @@ Vá consent + guard trước khi mọi tính năng khác đặt lên nó.
 - [x] `trust-harness` **ph-04** — quyền 15 phút (task grants).
 - [~] **`261127-0026-phong-van-upgrade`** — buổi phỏng vấn theo D1–D8;
   prose, độc lập. Giữ tính trò chuyện khám phá (ràng buộc chủ).
-- [~] **`261127-1500-silent-worker`** — spike 00 trước → go/no-go.
+- [~] **`261127-1500-silent-worker`** — spike 00 **GO** (CDP input nền
+  + screenshot nền PASS; throttle mitigate "lộ dải ~80px"). Tiếp:
+  **ph-01 agent-window** trong extension.
 - [ ] **`261120-1500-relay-mobile`** — điều khiển từ điện thoại;
   cần VPS + sửa bridge-token/chat.html.
 - [~] **`261120-1905-keep-moat` ph-02/03** — skill bank hai chiều +
