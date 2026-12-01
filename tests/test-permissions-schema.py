@@ -121,22 +121,15 @@ check('brain.json' in prof and
 check(re.search(r'deny file-read\* file-write\* \(subpath "[^"]*\.git"\)',
                 prof) is not None, "đáy: .git deny read+write")
 
-# ============ phần 3: static — parity py/ps1 ============
+# ============ phần 3: static ============
 
-print("== static: parity bridge py/ps1 ==")
+print("== static bridge py ==")
 py = open(os.path.join(TOOLS, "chat-bridge.py"), encoding="utf-8").read()
-ps1 = open(os.path.join(TOOLS, "chat-bridge.ps1"), encoding="utf-8").read()
 for pat, who in (("perm_denied(entries, p)", "deny check request-time py"),
                  ("perm_denied(live, p)", "deny re-check lúc apply py"),
                  ("_perm_path(f.get(\"path\"))", "so path qua special py"),
                  ("\"unknown\"", "unknown trong GET py")):
     check(pat in py, who)
-for pat, who in (("Test-PermDenied $entries $p0", "deny check ps1"),
-                 ("Test-PermDenied $live", "deny re-check apply ps1"),
-                 ("Resolve-PermPath $_.path", "so path qua special ps1"),
-                 ("Get-PermEntries", "loader forward-compat ps1"),
-                 ("NotePropertyName unknown", "unknown trong GET ps1")):
-    check(pat in ps1, who)
 # gen-sandbox dùng loader chung — không đọc permissions.json tay
 gsrc = open(os.path.join(TOOLS, "gen-sandbox.py"), encoding="utf-8").read()
 check("load_perm_entries" in gsrc, "gen-sandbox qua loader chung")

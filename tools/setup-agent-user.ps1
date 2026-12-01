@@ -1,5 +1,5 @@
 ﻿# setup-agent-user.ps1 — Windows: tao user han che "troly-agent" + cap
-# NTFS ACL + luu credential DPAPI cho chat-bridge.ps1 spawn nao duoi
+# NTFS ACL + luu credential DPAPI cho chat-bridge.py spawn nao duoi
 # user do (CreateProcessWithLogonW). Chay MOT LAN, can admin.
 #
 #   powershell -ExecutionPolicy Bypass -File tools\setup-agent-user.ps1
@@ -249,6 +249,6 @@ if (Test-Path $PermFp) {
 }
 
 Write-Host ""
-Write-Host "Xong. Tu lan khoi dong chat-bridge.ps1 toi, nao se chay" -ForegroundColor Green
+Write-Host "Xong. Tu lan khoi dong chat-bridge.py toi, nao se chay" -ForegroundColor Green
 Write-Host "duoi user han che '$AgentUser' (vung cat that, khong chi loi hua)." -ForegroundColor Green
 Write-Host "Chay lai script nay sau khi DOI NAO hoac them quyen moi de cap nhat ACL." -ForegroundColor Yellow

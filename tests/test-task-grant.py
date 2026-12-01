@@ -46,19 +46,6 @@ check("exec-allowlist" not in src.split("def _grant_key")[1].split(
 check('task_grants[rec.get("grant_key")' in src,
       "py: respond ghi grant memory")
 
-ps = open(os.path.join(TOOLS, "chat-bridge.ps1"), encoding="utf-8").read()
-for fn in ("Get-GrantKey", "Test-GrantHit", "TaskGrants"):
-    check(fn in ps, f"ps1: {fn}")
-check(ps.index("Test-GrantHit $tc $ttl") < ps.index("$alMatched = $null"),
-      "ps1: grant trước allowlist")
-check(ps.index("Test-StandingMatch") < ps.index("Test-GrantHit"),
-      "ps1: grant dưới standing")
-check('"__task_grant__"' in ps and "TaskGrants.Clear()" in ps
-      and '"/api/grants"' in ps and '"/api/grants/revoke"' in ps,
-      "ps1: option ảo + clear + 2 route")
-check('"allow:grant15"' in ps or "allow:grant15" in ps,
-      "ps1: audit allow:grant15")
-
 html = open(os.path.join(ROOT, "web", "chat.html"),
             encoding="utf-8").read()
 check("__task_grant__" in html and "permTask" in html

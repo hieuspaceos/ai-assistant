@@ -13,8 +13,6 @@ jobs:
         with: { python-version: "3.12" }
       - run: |
           python tests/test-bridges.py
-          python tests/test-parity.py
-          python tests/test-ps1-behavior.py
           python tests/test-packs.py
       - name: worker 2-tier (wrangler dev + D1 local)
         env:
@@ -33,10 +31,10 @@ jobs:
           EOF
           cd .. && python tests/test-worker.py
 
-  # S4 — smoke test vung cat Windows: lint .ps1, tao user han che +
-  # ACL that, spawn cross-user qua AgentSpawn, e2e chat-bridge.ps1 +
-  # fakebrain.exe (nao ACP gia tra "pong:<username>" — verify duoc nao
-  # thuc su chay duoi troly-agent).
+  # S4 — smoke test vung cat Windows: lint .ps1 (cac file con giu),
+  # tao user han che + ACL that, spawn cross-user qua agent_spawn.py
+  # (ctypes), e2e chat-bridge.py + fakebrain.exe (nao ACP gia tra
+  # "pong:<username>" — verify duoc nao thuc su chay duoi troly-agent).
   test-windows:
     runs-on: windows-latest
     steps:
@@ -66,12 +64,7 @@ jobs:
           dotnet build "$env:TEMP\fbproj" -c Release -o C:\Windows\Temp\fakebrain-bin | Out-Null
           icacls C:\Windows\Temp\fakebrain-bin /grant "troly-agent:(OI)(CI)RX" /Q | Out-Null
       - name: sandbox smoke test
-        run: tests/test-agent-spawn.ps1
-      - name: ps1 behavioral parity (audit-7 ph-04/06)
-        # extract function khỏi monolith + chạy vector chung; spawn
-        # bridge thật + não giả treo → watchdog tự-tỉnh phải gỡ lượt
-        # kẹt không cần request (portal đóng = không poll).
-        run: python tests/test-ps1-behavior.py
+        run: python tests/test-agent-spawn.py
 
   # Zip Windows portable (python.org embeddable PSF-signed + deps
   # vendor) — né SmartScreen/AV so với exe PyInstaller; build trên

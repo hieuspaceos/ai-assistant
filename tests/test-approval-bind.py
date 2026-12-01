@@ -57,17 +57,6 @@ def main():
     check("audit perm button truyền bind",
           src.count('rec.get("bind")') >= 4)
 
-    # ---------- static: ps1 parity ----------
-    ps = open(os.path.join(TOOLS, "chat-bridge.ps1"),
-              encoding="utf-8").read()
-    check("ps1 Get-PermBind", "function Get-PermBind" in ps)
-    check("ps1 PermPending bind", "bind = (Get-PermBind $tc $ttl)" in ps)
-    check("ps1 LocalPending bind", "bind = (Get-PermBind @{} $title)" in ps)
-    check("ps1 audit param bind", "$result, $bind" in ps)
-    check("ps1 audit row bind", "$row.bind" in ps)
-    check("ps1 call sites bind", ps.count("$rec.bind") +
-          ps.count("$lrec.bind") + ps.count("$e[2].bind") >= 5)
-
     # ---------- ext-bridge _bind_check ----------
     spec2 = importlib.util.spec_from_file_location(
         "eb", os.path.join(TOOLS, "ext-bridge.py"))

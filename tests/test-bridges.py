@@ -571,8 +571,8 @@ def main():
 
         # static: cả 3 đường spawn ttyd đều đi qua term-gate và có -a
         src_sh = open(os.path.join(ROOT, "start.sh"), encoding="utf-8").read()
-        src_ps = open(os.path.join(TOOLS, "chat-terminal.ps1"),
-                      encoding="utf-8-sig").read()
+        src_ct = open(os.path.join(TOOLS, "chat-terminal.py"),
+                      encoding="utf-8").read()
         src_ln = open(os.path.join(TOOLS, "launcher.py"),
                       encoding="utf-8").read()
         # Windows PHẢI là term-gate.ps1 không phải .cmd: ?arg= đi qua %1
@@ -580,8 +580,8 @@ def main():
         check("23. 3 đường spawn ttyd qua term-gate + -a + -O",
               "term-gate.sh" in src_sh and " -a " in src_sh
               and "-O" in src_sh
-              and "term-gate.ps1" in src_ps and "-a" in src_ps
-              and "-O" in src_ps
+              and "term-gate.ps1" in src_ct and '"-a"' in src_ct
+              and '"-O"' in src_ct
               and "term-gate" in src_ln and '"-a"' in src_ln
               and '"-O"' in src_ln)
 
@@ -621,15 +621,12 @@ def main():
         check("28. respond __cancel__ id bịa → 404", s == 404, str(s))
 
         # respond trả optionId ngoài danh sách → 400; một lần hợp lệ → 404
-        # lần sau. Cả hai cần perm thật (não giả không phát được) → kiểm
-        # static: cả .py lẫn .ps1 đều có pending map + validate
+        # lần sau. Cần perm thật (não giả không phát được) → kiểm static:
+        # .py có pending map + validate
         src_cb = open(os.path.join(TOOLS, "chat-bridge.py"),
                       encoding="utf-8").read()
-        src_cbps = open(os.path.join(TOOLS, "chat-bridge.ps1"),
-                        encoding="utf-8-sig").read()
-        check("29. pending-perm map cả hai nền tảng",
-              "perm_pending" in src_cb and "PERM_TTL" in src_cb
-              and "PermPending" in src_cbps and "PermTtl" in src_cbps)
+        check("29. pending-perm map",
+              "perm_pending" in src_cb and "PERM_TTL" in src_cb)
 
         # ---- lock-down ph-5: long-poll /api/poll + serialize /api/prompt ----
         # 30: không có event mới → bridge giữ request đúng ~wait ms rồi trả rỗng

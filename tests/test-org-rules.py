@@ -91,7 +91,6 @@ def read(fp):
     return open(fp, encoding="utf-8-sig").read()
 
 cb = read(os.path.join(TOOLS, "chat-bridge.py"))
-cbps = read(os.path.join(TOOLS, "chat-bridge.ps1"))
 ch = read(os.path.join(ROOT, "web", "chat.html"))
 ap = read(os.path.join(TOOLS, "apply-pack.py"))
 
@@ -101,10 +100,6 @@ check(cb.find("_org_rule_match(tc, title)") <
       ".py: org-rule trước exec-allowlist")
 check('broadcast({"t": "perm:deny"' in cb, ".py: deny → event perm:deny")
 check('ev_perm["why"]' in cb, ".py: rule ask → card kèm why")
-check(cbps.find("Find-OrgRule $cands") < cbps.find('exec-allowlist.json'),
-      ".ps1: org-rule trước exec-allowlist")
-check('t = "perm:deny"' in cbps, ".ps1: deny → event perm:deny")
-check("$evPerm.why" in cbps, ".ps1: rule ask → card kèm why")
 check("ev.why" in ch, "chat.html hiện why trong card")
 check("perm:deny" in ch, "chat.html render perm:deny")
 check("_lint_rule" in ap and 'pack.get("rules")' in ap,

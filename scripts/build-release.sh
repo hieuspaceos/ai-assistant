@@ -8,8 +8,8 @@
 #   1. git sạch (uncommitted = release không truy được nguồn)
 #   2. VERSION file khớp tham số
 #   3. CHANGELOG.md có mục cho version đó — khách/máy nhìn thấy gì mới
-#   4. chạy cả test suite (test-bridges, test-gates, test-parity,
-#      test-fleet, test-packs, test-distribution nếu có)
+#   4. chạy cả test suite (test-bridges, test-gates, test-fleet,
+#      test-packs, test-distribution nếu có)
 #   5. zip → secret-scan nội dung zip (API key/token lọt vào release =
 #      leak cho mọi máy khách) — học release gate của GoClaw
 #   6. ký ed25519 (private key ~/.troly-release-key hoặc $TROLY_RELEASE_KEY)

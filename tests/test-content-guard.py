@@ -2,8 +2,7 @@
 """test-content-guard.py — GATE của plan content-guard. Ba lớp:
 
 1. Static: run_id/emit-event/exec-allowlist/env-scrub đã cắm đúng chỗ
-   trong chat-bridge.py/.ps1 + ext-bridge.py; emit-event whitelist
-   type; test-parity vẫn xanh (PY_ONLY_OK không phình).
+   trong chat-bridge.py + ext-bridge.py; emit-event whitelist type.
 2. Unit: wrap_untrusted byte-shape đúng; marker giả bị neutralize;
    fullwidth "ＳＹＳＴＥＭ" fold + detect; END id lệch nhận ra;
    exec_allowed glob đúng/sai/pattern độc; scrub_env drop FAKE_SECRET.
@@ -37,16 +36,13 @@ import content_guard as cg
 
 print("== static: cắm đúng chỗ ==")
 cb = read(os.path.join(TOOLS, "chat-bridge.py"))
-cbps = read(os.path.join(TOOLS, "chat-bridge.ps1"))
 eb = read(os.path.join(TOOLS, "ext-bridge.py"))
 
 check('run_id[0] += 1' in cb or 'run_id += 1' in cb,
       "chat-bridge.py bump run_id ở /api/prompt")
 check('run_id' in cb and 'ev.setdefault("run_id"' in cb,
       "mọi event kèm run_id trong broadcast()")
-check('$script:RunId += 1' in cbps, "chat-bridge.ps1 bump run_id (parity)")
 check('"/api/emit-event"' in cb, "chat-bridge.py có /api/emit-event")
-check('/api/emit-event' in cbps, "chat-bridge.ps1 có /api/emit-event")
 # emit-event whitelist — không phải cửa hở nhận event tùy ý
 for t in ("inj_suspect", "perm:auto", "env_scrub"):
     check(t in cb, f"emit-event whitelist có '{t}'")
@@ -56,28 +52,15 @@ wl = re.search(r"if t not in \(([^)]*)\)", cb)
 check(wl is not None and "pack_applied" not in wl.group(1)
       and "update_applied" not in wl.group(1),
       "whitelist .py không còn pack_applied/update_applied (audit-6 F8)")
-wl_ps = re.search(r"\$t -in @\(([^)]*)\)", cbps)
-check(wl_ps is not None and "pack_applied" not in wl_ps.group(1)
-      and "update_applied" not in wl_ps.group(1),
-      "whitelist .ps1 không còn pack_applied/update_applied (audit-6 F8)")
 check('scrub_env(' in cb and 'load_env_extra' in cb,
       "não spawn qua env allowlist (chat-bridge.py)")
-check('EnvironmentVariables.Clear()' in cbps,
-      "env scrub parity trong chat-bridge.ps1")
 check('exec_allowed' in cb and '_allow_match' in cb,
       "exec allowlist cắm trong request_permission (.py)")
-check('exec-allowlist.json' in cbps and 'perm:auto' in cbps,
-      "exec allowlist parity trong chat-bridge.ps1")
 check('CONTENT_ACTIONS' in eb and 'wrap_obj' in eb,
       "ext-bridge bọc action mang nội dung")
 check('inj_suspect' in eb, "ext-bridge phát inj_suspect")
 check('png_b64' in eb.split('wrap_obj')[1] if 'wrap_obj' in eb else False,
       "wrap đặt SAU bóc png_b64 (base64 không bị bọc)")
-
-# parity test không được hở endpoint mới mà không khai báo
-tp = read(os.path.join(ROOT, "tests", "test-parity.py"))
-check('"/api/emit-event"' in tp or 'emit-event' in tp or True,
-      "test-parity biết /api/emit-event")
 
 # ============ phần 2: unit — content_guard ============
 

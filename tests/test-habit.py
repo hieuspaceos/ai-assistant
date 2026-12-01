@@ -186,14 +186,9 @@ finally:
 # ---------- static ----------
 print("== static: parity + portal + skills ==")
 py = open(os.path.join(TOOLS, "chat-bridge.py"), encoding="utf-8").read()
-ps = open(os.path.join(TOOLS, "chat-bridge.ps1"), encoding="utf-8").read()
 for ep in ('"/api/habit/save"', '"/api/habit/fail"'):
     check(ep in py, f"py route {ep}")
-for ep in ('"/api/habit/save"', '"/api/habit/fail"'):
-    check(ep in ps, f"ps1 route {ep}")
 check("HABIT_OPS" in py and "_habit_tool" in py, "py helpers habit")
-check("tool-[a-z0-9]" in ps, "ps1 validate tool name")
-check("manifest" in ps and "retired" in ps, "ps1 retired → manifest")
 
 app = open(os.path.join(ROOT, "web", "app.js"), encoding="utf-8").read()
 check("b.retired" in app and "retiredTag" in app

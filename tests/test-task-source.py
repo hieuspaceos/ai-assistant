@@ -314,21 +314,6 @@ check('data.get("source")' in py and 'data.get("grant")' in py,
       "py prompt đọc source/grant")
 check('"t": "interrupted"' in py, "py emit card interrupted")
 
-ps = open("tools/chat-bridge.ps1", encoding="utf-8").read()
-check('TaskSources = @("user", "schedule", "watch", "suggestion",'
-      ' "beacon")' in ps, "ps1 enum TaskSources")
-check("$script:TaskSource" in ps and "$script:TaskGrant" in ps
-      and "$TurnFp" in ps, "ps1 task vars + turn-state")
-check("$source, $grant" in ps or "$grant" in ps.split(
-    "function Write-ConsentAudit")[1][:80],
-      "ps1 Write-ConsentAudit +source/grant")
-check('source = $tsrc' in ps and 'grant = $script:TaskGrant' in ps,
-      "ps1 perm rec mang source+grant")
-check('t = "interrupted"' in ps, "ps1 emit card interrupted")
-check('$tsState.state -eq "running"' in ps, "ps1 startup check running")
-check('$body.source' in ps and '$body.grant' in ps,
-      "ps1 prompt đọc source/grant")
-
 html = open(os.path.join(ROOT, "web", "chat.html"),
             encoding="utf-8").read()
 check("ev.t === 'interrupted'" in html, "chat.html render interrupted")

@@ -214,14 +214,6 @@ try:
 finally:
     proc.terminate()
 
-# ---------- static: ps1 parity ----------
-ps = open(os.path.join(TOOLS, "chat-bridge.ps1"), encoding="utf-8").read()
-check("skills-off" in ps and "managed-mode.json" in ps
-      and "skill-origins.json" in ps,
-      "ps1 đọc managed-mode + origins + skills-off")
-check("disabled" in ps and "reason" in ps, "ps1 trả disabled+reason")
-check("$og = \"base\"" in ps, "ps1 resolve origin base qua skill-packs")
-
 # UI slash render disabled
 html = open(os.path.join(ROOT, "web", "chat.html"),
             encoding="utf-8").read()

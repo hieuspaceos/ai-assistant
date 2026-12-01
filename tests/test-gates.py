@@ -91,28 +91,7 @@ for ep, mn in sorted(routes.items()):
               f"GATED hay OPEN_OK trong tests/test-gates.py")
         fail = True
 
-# --- chat-bridge.ps1: vẫn elif-style, pattern đã tự lọc POST ---
-src_ps = open(os.path.join(ROOT, "tools", "chat-bridge.ps1"),
-              encoding="utf-8-sig").read()
-ms = list(re.finditer(
-    r'HttpMethod -eq "POST" -and \$path -eq "(/api/[^"]+)"', src_ps))
-blocks = {m.group(1): src_ps[m.start():ms[i+1].start()
-                            if i+1 < len(ms) else len(src_ps)]
-          for i, m in enumerate(ms)}
-for ep, blk in sorted(blocks.items()):
-    found.add(ep)
-    if ep in GATED:
-        if "New-Gate" not in blk:
-            print(f"FAIL — chat-bridge.ps1: {ep} khai GATED nhưng handler "
-                  f"không gọi New-Gate")
-            fail = True
-    elif ep not in OPEN_OK:
-        print(f"FAIL — chat-bridge.ps1: endpoint POST mới {ep} chưa khai "
-              f"GATED hay OPEN_OK trong tests/test-gates.py")
-        fail = True
-
-# ngược chiều: endpoint đã xoá mà khai còn → nhắc dọn (không fail —
-# /api/bot* chỉ có .py nên hợp lệ vắng mặt trong .ps1)
+# ngược chiều: endpoint đã xoá mà khai còn → nhắc dọn
 for ep in sorted((set(GATED) | set(OPEN_OK)) - found):
     print(f"  warn — {ep} khai trong test-gates.py nhưng không còn "
           f"endpoint nào mang tên đó")

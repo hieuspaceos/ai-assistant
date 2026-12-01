@@ -32,7 +32,7 @@ while (-not [string]::Equals($t, $env:BRIDGE_TOKEN, [StringComparison]::Ordinal)
 
 # BRAIN_TERM exec trực tiếp — brain.json sửa tay (terminal:"powershell")
 # mở shell trần trong ttyd cho ai có mã kết nối. Charset + deny-list giữ
-# đồng bộ BRAIN_CMD_DENY (cmd_deny.py) / term-gate.sh / read-brain.ps1.
+# đồng bộ BRAIN_CMD_DENY (cmd_deny.py) / term-gate.sh / read-brain.py.
 # Ký tự &, |, " phải chặn bằng charset — `& $brain` của PowerShell cũng
 # chạy được lệnh nếu giá trị lạ lọt qua.
 $brain = [string]$env:BRAIN_TERM

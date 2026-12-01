@@ -2,7 +2,7 @@
 """test-fleet.py — kiểm chứng hợp đồng beacon ↔ collector (plan
 fleet-console). Hai lớp:
 
-1. Static: snapshot keys beacon.py/beacon.ps1 giống nhau; adm-render.js
+1. Static: snapshot keys beacon.py; adm-render.js
    được admin.html + collector-web dùng; launcher/start spawn beacon
    đúng điều kiện; chuỗi ký license khớp make-license ↔ collector.
 2. Integration: dựng collector THẬT trên port tự do với config + data
@@ -37,16 +37,13 @@ SNAP_KEYS = ["beacon_ver", "machine_id", "hostname", "os", "version",
              "pack_version", "bank_version", "org", "ts", "license",
              "counts", "snapshot"]
 py_beacon = read(os.path.join(TOOLS, "beacon.py"))
-ps_beacon = read(os.path.join(TOOLS, "beacon.ps1"))
 for k in SNAP_KEYS:
     check(k in py_beacon, f"beacon.py có field snapshot '{k}'")
-    check(k in ps_beacon, f"beacon.ps1 có field snapshot '{k}'")
 
 for fname in ("beacon.cursor", "machine.id", "machine.key",
               "fleet-inbox.json", "fleet.json", "license.json",
               "bank-version"):
-    check(fname in py_beacon and fname in ps_beacon,
-          f"cả hai beacon dùng file '{fname}'")
+    check(fname in py_beacon, f"beacon.py dùng file '{fname}'")
 
 admin = read(os.path.join(ROOT, "web", "admin.html"))
 dash = read(os.path.join(ROOT, "collector-web", "index.html"))
@@ -57,10 +54,10 @@ check(os.path.isfile(os.path.join(ROOT, "web", "adm-render.js")),
 check(read(os.path.join(ROOT, "web", "adm-render.js"))
       == read(os.path.join(ROOT, "collector-web", "adm-render.js")),
       "hai bản adm-render.js đồng bộ")
-# audit-6 F11: beacon.ps1 ghi tool_fail vào snapshot; adm-render
+# audit-6 F11: beacon ghi tool_fail vào snapshot; adm-render
 # hiển thị row cảnh báo từ d.tool_fail
-check("tool_fail" in ps_beacon,
-      "beacon.ps1 có logic ghi snap.tool_fail")
+check("tool_fail" in py_beacon,
+      "beacon.py có logic ghi snap.tool_fail")
 check('toolFail' in read(os.path.join(ROOT, "web", "adm-render.js")),
       "adm-render.js có i18n key toolFail")
 check("api/skills-bank" in dash and "api/harvest" in dash,
@@ -73,8 +70,8 @@ check('"beacon"' in launcher and "fleet.json" in launcher,
       "launcher.py spawn beacon khi có fleet.json")
 check("beacon.py" in read(os.path.join(ROOT, "start.sh")),
       "start.sh spawn beacon.py")
-check("beacon.ps1" in read(os.path.join(ROOT, "start.bat")),
-      "start.bat spawn beacon.ps1")
+check("beacon.py" in read(os.path.join(ROOT, "start.bat")),
+      "start.bat spawn beacon.py")
 
 # chuỗi ký license phải khớp nguyên mẫu hai phía — drift = mọi license
 # invalid ngay khi deploy

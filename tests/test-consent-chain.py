@@ -8,8 +8,7 @@ ph-04): seq + prev=sha256(bytes-dòng-trước) + consents.head.
    → truncated.
 3. Legacy (thiếu seq) → "N legacy + M chained"; genesis sau legacy
    phải có prev=null.
-4. Static: ps1 Write-ConsentAudit có seq/prev/SHA256 + head file
-   (parity — pwsh không có trên máy dev nên check tĩnh).
+4. (parity ps1 đã nghỉ hưu — không còn static ps1).
 
 Chạy: python3 tests/test-consent-chain.py"""
 import hashlib, json, os, secrets, shutil, socket, subprocess, sys
@@ -175,18 +174,7 @@ def synthetic():
         shutil.rmtree(d, ignore_errors=True)
 
 
-def static_ps1():
-    src = open(os.path.join(TOOLS, "chat-bridge.ps1"), encoding="utf-8-sig").read()
-    check("ps1: seq+prev trong Write-ConsentAudit",
-          "$row.seq" in src and "$row.prev" in src)
-    check("ps1: sha256 bytes-dòng + head file",
-          "SHA256" in src and ".head" in src)
-    check("ps1: bootstrap đọc tail 1 lần",
-          "ConsentLoaded" in src and "Get-Content $ConsentFp -Tail 1" in src)
-
-
 live_chain()
 synthetic()
-static_ps1()
 print(f"PASS {len(passed)} · FAIL {len(fails)}")
 sys.exit(1 if fails else 0)

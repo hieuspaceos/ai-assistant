@@ -101,7 +101,7 @@ cb._standing_add({"kind": "x", "title": "y",
 check(len(json.load(open(cb.STANDING_FP))) == 1,
       "bind không hash → không ghi rule")
 
-# ---------- static: precedence + ps1 parity ----------
+# ---------- static: precedence ----------
 src = open(os.path.join(TOOLS, "chat-bridge.py"), encoding="utf-8").read()
 check(src.index("srule, srules = _standing_match") < src.index("else _allow_match"),
       "standing sau org, trước allowlist")
@@ -112,18 +112,6 @@ check('"standing"' in src and "perm:auto" in src and "standing:" in src,
       "audit via=standing + event perm:auto")
 check('data.get("remember")' in src and "_standing_add(rec)" in src,
       "remember → _standing_add")
-
-ps = open(os.path.join(TOOLS, "chat-bridge.ps1"), encoding="utf-8").read()
-for fn in ("Get-StandingRules", "Save-StandingRules", "Get-MoneyLines",
-           "Test-StandingMatch", "Add-StandingRule"):
-    check(f"function {fn}" in ps, f"ps1 {fn}")
-check("Test-StandingMatch $srules $sbind" in ps, "ps1 gate standing")
-check("-not $orgHit" in ps and
-      ps.index("Test-StandingMatch") < ps.index("$alMatched"),
-      "ps1 standing sau org trước allowlist")
-check("$body.remember" in ps and "Add-StandingRule $rec" in ps,
-      "ps1 remember → add")
-check('"/api/standing"' in ps, "ps1 endpoint /api/standing")
 
 html = open(os.path.join(ROOT, "web", "chat.html"),
             encoding="utf-8").read()

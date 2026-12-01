@@ -334,8 +334,11 @@ try:
     # ?? / RandomNumberGenerator]::GetBytes đều parse/crash trên PS 5.1
     # mặc định — start.bat spawn `powershell` không phải `pwsh`.
     import glob, re as _re
-    ps_files = glob.glob(os.path.join(TOOLS, "*.ps1"))
-    check(len(ps_files) >= 3, "quét được file .ps1")
+    # parity ps1 đã nghỉ hưu (retire-ps1) — chỉ còn 2 file tính năng thật
+    ps_files = [os.path.join(TOOLS, f) for f in
+                ("setup-agent-user.ps1", "term-gate.ps1")
+                if os.path.isfile(os.path.join(TOOLS, f))]
+    check(len(ps_files) >= 1, "quét được file .ps1 còn giữ")
     for fp in ps_files:
         src = open(fp, encoding="utf-8-sig").read()
         code = "\n".join(ln.split("#", 1)[0] for ln in src.splitlines())

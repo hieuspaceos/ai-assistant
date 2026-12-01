@@ -8,9 +8,9 @@
      token vẫn không tự gõ "đồng ý" qua /api/prompt).
    - card hết TTL → perm_expired + audit "expired", respond → 404.
    - respond deny → audit "button"/"deny".
-2. Static: ps1 parity (Write-ConsentAudit, sweep tick, typed-yes +
-   Origin guard); chat.html render perm_expired + countdown; perm_expired
-   không ghi history file (transient).
+2. Static: .py (sweeper, typed-yes + Origin guard); chat.html render
+   perm_expired + countdown; perm_expired không ghi history file
+   (transient).
 
 Chạy: python3 tests/test-consent-flow.py"""
 import json, os, re, socket, subprocess, sys, tempfile, time
@@ -181,7 +181,6 @@ finally:
 
 print("== static: parity + UI ==")
 cb = open(os.path.join(TOOLS, "chat-bridge.py"), encoding="utf-8").read()
-cbps = open(os.path.join(TOOLS, "chat-bridge.ps1"), encoding="utf-8-sig").read()
 ch = open(os.path.join(ROOT, "web", "chat.html"), encoding="utf-8").read()
 
 check("_perm_sweeper" in cb and "_perm_sweeper, daemon=True" in cb,
@@ -193,14 +192,6 @@ check(cb.count("_audit_consent(") >= 6, ".py: audit mọi đường quyết đ�
 check("is_local_origin" in cb.split("def _h_prompt")[1][:3500],
       ".py: typed-yes đòi Origin trình duyệt")
 check('ev_perm = {"t": "perm"' in cb and '"exp"' in cb, ".py: card kèm exp")
-
-check("Write-ConsentAudit" in cbps, ".ps1: audit helper")
-check('t = "perm_expired"' in cbps, ".ps1: sweep bắn perm_expired")
-check("ConvertTo-YesFold" in cbps, ".ps1: typed-yes fold")
-check("Test-LocalOrigin" in cbps.split('"/api/prompt"')[1][:4000],
-      ".ps1: typed-yes đòi Origin trình duyệt")
-check("exp = $ts + $PermTtl" in cbps and "exp = $permTs + $PermTtl" in cbps,
-      ".ps1: card kèm exp")
 
 check("perm_expired" in ch, "chat.html render perm_expired")
 check("dataset.exp" in ch and "perm-ttl" in ch, "chat.html countdown TTL")
