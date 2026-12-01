@@ -27,6 +27,7 @@ jobs:
                                       "admin_key")}}
           open(".dev.vars", "w").write(
               "VENDOR_KEY=" + secrets.token_hex(24)
+              + "\nPING_KEY=test-ping-key-audit6"
               + "\nORGS_JSON=" + json.dumps(orgs) + "\n")
           EOF
           cd .. && python tests/test-worker.py
