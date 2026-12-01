@@ -60,7 +60,8 @@ khai vào `GATED`/`OPEN_OK` trong `tests/test-gates.py` — bắt buộc quyết
 git tag v1.0.1 && git push --tags
 # 2. CI (.github/workflows/build.yml) tự chạy:
 #    test (các script mục 0 + test-worker qua wrangler, fail → không build) → build troly (macOS) +
-#    TroLyAI.exe (Windows) → attach vào Release của tag
+#    TroLyAI.exe (Windows) + troly-<ver>-win-portable.zip (portable
+#    lane — khuyên dùng) → attach vào Release của tag
 ```
 
 Tag **phải** bằng `v` + `VERSION` — job release kiểm `v$(cat VERSION)`
@@ -75,8 +76,10 @@ Sự cố CI thường gặp:
 - `--hidden-import winreg` trên macOS cảnh báo "not found" — bình
   thường, bỏ qua.
 - SmartScreen chặn `TroLyAI.exe` trên máy học viên → hướng dẫn "More
-  info → Run anyway" (Windows chưa ký code — macOS đã ký Developer ID +
-  notarize qua `scripts/sign-macos.sh` / CI nên không còn chặn).
+  info → Run anyway" (exe chưa ký code — bản portable zip dùng Python
+  đã ký PSF nên né được, verify trên VM: 0/1 lần + VirusTotal 0/58;
+  macOS đã ký Developer ID + notarize qua `scripts/sign-macos.sh` /
+  CI nên không còn chặn).
 
 ## 1. Health check nhanh
 
