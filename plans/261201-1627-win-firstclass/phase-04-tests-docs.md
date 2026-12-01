@@ -17,14 +17,14 @@ gate: "CI xanh (unit tests) + vmgate3.ps1 chạy trên VM verify cả chuỗi sh
   - `ensure` idempotent trên mock fs (tạo 2 lần → 1 file).
   - `uninstall --dry-run` list đúng 4 nhóm (process/key/lnk/folder).
 - **`scripts/vmgate3.ps1`** — gate VM tổng hợp cho plan:
-  boot start.bat → kiểm .lnk + Run key + tray icon process sống +
+  boot start.bat → kiểm .lnk + Startup lnk + tray icon process sống +
   menu Mở (verify portal trả 200 với token tray dùng) + Thoát giết
   sạch → chạy uninstall → verify không sót. Kéo code qua http
   server host y hệt vmgate/vmgate2.
 - **CI**: `test-windows` job thêm `python tests/test-win-integrate.py`
   (unit phần chạy headless được — registry trên runner windows-
   latest thật sự đọc/ghi HKCU được, có thể test ensure/uninstall
-  thật nếu không phá runner: chỉ viết vào key riêng `TroLyAI` rồi
+  thật nếu không phá runner: chỉ viết lnk vào Startup rồi
   dọn).
 - **Docs**:
   - `SETUP.md` — mục Windows: "giải nén → start.bat → app tự tạo

@@ -25,23 +25,23 @@ gate: "VM Win11: icon 'Trợ Lý AI' hiện trong khay sau boot; menu chuột ph
     `pythonw` (không console), lỗi tray không chết boot.
 - **Menu actions**:
   - *Mở*: đọc `.devin/bridge.token` → `os.startfile(
-    http://localhost:8080/?token=…)` (y đường portal đang dùng).
-  - *Khởi động lại*: gọi lại `start.bat` (sau khi Thoát) — hoặc gộp
-    "Khởi động lại" = Thoát + relaunch.
-  - *Thoát*: giết cây sạch — hai lựa chọn quyết khi code:
-    - A) `POST /api/shutdown` nếu bridge có/chế thêm (gate_local) —
-      dọn theo đúng thứ tự.
-    - B) Kill theo process: tray biết PID của các con (đọc pidfile
-      `workspace/.run/*.pid` do start.bat ghi, hoặc tự spawn các
-      service → nắm handle) → `TerminateProcess` + Job
-      `KILL_ON_JOB_CLOSE` pattern từ `agent_spawn.py`.
-    - Khuyến nghị B + pidfile: tray độc lập với bridge (bridge chết
-      tray vẫn tắt được phần còn lại). Icon tự `NIM_DELETE` rồi thoát.
+    "http://127.0.0.1:8080/web/?t=<token>")` — y hệt URL start.bat
+    mở (param `?t=`, path `/web/`, host `127.0.0.1` — KHÔNG
+    `localhost` vì Win11 resolve `::1` trước).
+  - *Khởi động lại*: Thoát (dọn sạch) → `start.bat` lại.
+  - *Thoát* — KHÔNG có `/api/shutdown` (đã verify), phải kill tay:
+    - Quét process theo cmdline: `CreateToolhelp32Snapshot` +
+      `QueryFullProcessImageNameW`/WMI `Win32_Process` — mọi process
+      có path nằm dưới app dir (start.bat spawn bằng absolute
+      `%~dp0tools\*.py` → cmdline chứa app dir) → `TerminateProcess`.
+      Không cần pidfile mới cho service nào.
+    - THỨ TỰ: giết `chat-bridge.py` TRƯỚC — Job `KILL_ON_JOB_CLOSE`
+      của nó tự xóa não dưới `troly-agent` (handle đóng → cây chết).
+      Sau đó pythonw siblings + `ttyd` (qua `.devin/ttyd.pid` — đã
+      có sẵn) + term-gate powershell con.
+    - Icon tự `NIM_DELETE` rồi thoát — không icon ma trong khay.
 - **Tooltip trạng thái** (nice-to-have, có thể gác): poll nhẹ
   `/api/health` mỗi 30s → đổi tip "đang chạy / bridge mất".
-- start.bat: ghi pidfile cho từng service (`echo %PID%` qua wmic/
-  PowerShell, hoặc mỗi .py tự ghi pidfile lúc boot — chọn phương án
-  ít invasive nhất, tránh sửa nhiều file).
 
 ## Icon
 

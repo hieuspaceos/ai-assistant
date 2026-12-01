@@ -30,37 +30,45 @@ là HKCU + file trong folder, không HKLM → không cần quyền admin.
 ## Quyết định kiến trúc
 
 - **`tools/win_integrate.py`** — một module duy nhất lo shortcut +
-  autostart + uninstall-entry qua `winreg` + `.lnk` (tạo .lnk bằng
-  PowerShell COM `WScript.Shell` một lần — PowerShell vẫn là dep hợp
-  lệ cho tác vụ setup, hoặc viết .lnk binary trực tiếp nếu muốn
-  zero-ps1; phase-01 quyết).
+  autostart + uninstall-entry. `.lnk` tạo bằng PowerShell COM
+  `WScript.Shell` (setup-time, dep hợp lệ — hoặc binary writer
+  zero-ps1, ph-01 quyết) với `ShowCommand=7` (SW_SHOWMINNOACTIVE)
+  để console bat mở minimized — không cần wrapper `.vbs`.
+- **Autostart = `.lnk` trong `shell:startup`**
+  (`%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup`) —
+  tái dùng đúng code .lnk, user tự bật/tắt được trong Settings >
+  Apps > Startup, KHÔNG đụng registry Run key.
 - **`tools/tray.py`** — process tray riêng chạy `pythonw`, ctypes
   `Shell_NotifyIconW` + hidden window message loop. Menu: Mở Trợ
   Lý AI / Khởi động lại / Thoát. Single-instance bằng named mutex.
 - **start.bat** gọi `win_integrate.py ensure` mỗi lần boot (idempotent,
-  vài ms) + spawn `tray.py`.
-- **Tắt/bật autostart** = toggle trong portal ⚙ Settings → gọi
-  `win_integrate.py autostart on|off` qua endpoint có sẵn (hoặc thêm
-  `/api/win-integrate` gate_local).
+  vài ms — đặt SAU apply-update để dùng code mới nhất) + spawn `tray.py`.
+- **Tắt/bật autostart** = thêm key `autostart` vào whitelist của
+  `_h_config` (`/api/config` — y pattern `terminal`, không endpoint
+  mới). `workspace/config.json` là source of truth: `ensure` đọc nó,
+  không tự quyết — user tắt thì ensure KHÔNG tạo lại.
+- **Icon**: `web/troly.ico` commit sẵn — Pillow KHÔNG có trong bundle;
+  .ico nhúng PNG payload (Vista+), sinh một lần bằng script nhỏ từ
+  `extension/icon48.png`.
 
 ## Phases
 
 | # | Tên | Nội dung | Gate |
 |---|---|---|---|
-| 01 | **shortcut+autostart** | `win_integrate.py`: ensure (Start Menu + Desktop .lnk, HKCU Run), toggle autostart từ Settings; icon `.ico` cho shortcut | VM: boot → shortcut tồn tại + Run key đúng + double-click shortcut boot được |
+| 01 | **shortcut+autostart** | `win_integrate.py`: ensure (Start Menu + Desktop + Startup .lnk), toggle autostart từ Settings; icon `.ico` cho shortcut | VM: boot → shortcut tồn tại + Startup lnk đúng + double-click shortcut boot được |
 | 02 | **tray** | `tray.py` ctypes: icon khay, tooltip, menu Mở/Restart/Thoát, mutex, spawn từ start.bat | VM: icon hiện trong khay, menu Mở → portal, Thoát → giết cây process |
-| 03 | **uninstall** | HKCU `Uninstall\TroLyAI` entries + `tools/uninstall.py` (kill process → xoá Run key + shortcuts → tự-xoá folder qua cmd delayed-rmdir); entry hiện trong Settings | VM: Add/Remove hiện mục; gỡ → không sót key/shortcut/file |
+| 03 | **uninstall** | HKCU `Uninstall\TroLyAI` entries + `tools/uninstall.py` (kill process → xoá Startup lnk + shortcuts → tự-xoá folder qua cmd delayed-rmdir); entry hiện trong Settings | VM: Add/Remove hiện mục; gỡ → không sót key/shortcut/file |
 | 04 | **tests+docs** | `vmgate3.ps1` gate tổng (shortcut+Run+tray+uninstall trên VM); unit test `win_integrate` (registry mock/dry-run); SETUP.md + codebase-summary + decision-log | CI xanh + gate VM |
 
 ## Rủi ro → giảm
 
 | Rủi ro | Giảm |
 |---|---|
-| Autostart mặc định bật = "cài lén" | Toggle Settings rõ ràng + ghi trong onboarding; HKCU Run là cơ chế chuẩn, AV không flag |
+| Autostart mặc định bật = "cài lén" | Toggle Settings rõ ràng (`config.json` autostart) + Startup folder = user tự quản được trong Settings > Apps > Startup |
 | `.lnk` tạo qua PowerShell COM vi phạm tinh thần ít-ps1 | Cho phép (setup-time, một lần) — hoặc ghi binary .lnk format trực tiếp; quyết ở ph-01 |
-| Tray `Shell_NotifyIconW` cần icon `.ico` thật | Tạo `web/troly.ico` từ logo hiện có (site/ có favicon?) — ph-01 kiểm |
-| Thoát qua tray phải giết cây Job/pipe | Tray POST `/api/shutdown` (nếu có) hoặc dùng Job Object tương tự agent_spawn — ph-02 chốt |
-| Uninstall tự-xoá folder đang chạy | `cmd /c` delayed `rmdir` sau khi kill — pattern chuẩn portable app |
+| Tray `Shell_NotifyIconW` cần icon `.ico` thật | Commit `web/troly.ico` tĩnh (PNG-in-ICO từ `extension/icon48.png`) — Pillow không có trong bundle |
+| Thoát qua tray phải giết cây process | Quét `Win32_Process` theo cmdline chứa app dir (start.bat spawn bằng absolute path) + `.devin/ttyd.pid`; brain chết tự động khi bridge chết (Job `KILL_ON_JOB_CLOSE`) — KHÔNG có `/api/shutdown`, khỏi thêm endpoint |
+| Uninstall `rmdir /s` xoá luôn `workspace/` | Xoá TỪNG ITEM trừ keep-list (`workspace/`, `.devin/`); `python.exe` nằm trong folder bị xoá → spawn detached `cmd` + `os._exit(0)` ngay để release image lock |
 
 ## Ra ngoài phạm vi
 
