@@ -9,7 +9,7 @@ Quy ước checkbox: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong ·
 `plans/_done/` (nếu _done đã xoá thì xoá luôn folder — git giữ lịch sử)
 và xoá dòng khỏi file này.
 
-Cập nhật: 01-12. Còn 11 plan (count = số dòng `- [` không-`[x]`).
+Cập nhật: 01-12. Còn 10 plan (count = số dòng `- [` không-`[x]`).
 
 ---
 
@@ -43,10 +43,6 @@ Vá consent + guard trước khi mọi tính năng khác đặt lên nó.
 - [~] **`261127-0026-phong-van-upgrade`** — buổi phỏng vấn theo D1–D8;
   prose, độc lập. Giữ tính trò chuyện khám phá (ràng buộc chủ).
 - [~] **`261127-1500-silent-worker`** — spike 00 trước → go/no-go.
-- [~] **`261201-1423-retire-ps1`** — nghỉ hưu parity `.ps1`
-  (~5.000 dòng): `start.bat` → `%PY%`, xoá bridge/beacon/serve/
-  install-brain `.ps1` + test parity, gỡ nhánh ps1 khỏi suite,
-  sửa CI S4. Windows chỉ còn đường portable zip (đã chốt 01-12).
 - [ ] **`261120-1500-relay-mobile`** — điều khiển từ điện thoại;
   cần VPS + sửa bridge-token/chat.html.
 - [~] **`261120-1905-keep-moat` ph-02/03** — skill bank hai chiều +
