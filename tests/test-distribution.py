@@ -330,6 +330,26 @@ try:
     check(bat.find("apply-update.py") < bat.find("ext-bridge.py"),
           "apply-update chạy trước khi mở bridge")
 
+    # ---------- syntax chỉ-có-PS7 (regression — VM Windows bắt được) ---
+    # ?? / RandomNumberGenerator]::GetBytes đều parse/crash trên PS 5.1
+    # mặc định — start.bat spawn `powershell` không phải `pwsh`.
+    import glob, re as _re
+    ps_files = glob.glob(os.path.join(TOOLS, "*.ps1"))
+    check(len(ps_files) >= 3, "quét được file .ps1")
+    for fp in ps_files:
+        src = open(fp, encoding="utf-8-sig").read()
+        code = "\n".join(ln.split("#", 1)[0] for ln in src.splitlines())
+        check("??" not in code,
+              f"{os.path.basename(fp)} không có `??` (PS7-only)")
+        check("RandomNumberGenerator]::GetBytes" not in src,
+              f"{os.path.basename(fp)} không GetBytes static (.NET7+)")
+        # `.Method()` đầu dòng sau backtick = dot-source → ParseError thật
+        # trên PS 5.1 (VM bắt được ở ConvertTo-YesFold). Ngắt sau `(` thay.
+        check(not _re.search(r"(?m)^\s*\.[A-Za-z_]", code),
+              f"{os.path.basename(fp)} không `.Method(` đầu dòng")
+    check("RandomNumberGenerator]::Create" in bat,
+          "start.bat token-gen qua Create() (PS5.1 ok)")
+
     # ---------- ensure-deps nhánh bundle (fake python.exe POSIX) ----------
     if sys.platform != "win32":
         for want_rc, label in ((0, "đủ dep"), (1, "thiếu dep")):

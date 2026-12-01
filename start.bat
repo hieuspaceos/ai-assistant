@@ -49,8 +49,14 @@ if not errorlevel 1 (
 rem sinh MOI moi lan start that su (rotate mien phi, giam thoi gian song
 rem neu token lo), truoc khi launch de tranh race giua cac process;
 rem set env de ttyd/nao ke thua ---
-powershell -NoProfile -Command "[IO.File]::WriteAllText('.devin\bridge.token', ([BitConverter]::ToString([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(24))).Replace('-','').ToLower())"
+rem Luu y: GetBytes STATIC chi co .NET 7+ (pwsh7) — PowerShell 5.1 mac
+rem dinh Windows dung .NET Framework - phai qua instance Create().
+powershell -NoProfile -Command "$r=[System.Security.Cryptography.RandomNumberGenerator]::Create(); $b=New-Object byte[] 24; $r.GetBytes($b); [IO.File]::WriteAllText('.devin\bridge.token', ([BitConverter]::ToString($b)).Replace('-','').ToLower()); $r.Dispose()"
 for /f "usebackq delims=" %%i in (".devin\bridge.token") do set "BRIDGE_TOKEN=%%i"
+
+rem UTF-8 cho moi python con: stdout redirect vao file/.logs van ghi
+rem dau tieng Viet dung, khong loi cp1252 (console that da UTF-8 san).
+set "PYTHONIOENCODING=utf-8"
 
 rem --- Python di kem app (python.org embeddable, da ky PSF) ---
 rem Fallback ve python he thong khi chay tu source (dev, khong bundle).

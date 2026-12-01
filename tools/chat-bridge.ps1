@@ -37,6 +37,15 @@ $BrainFp = Join-Path $WorkDir "brain.json"
 # "Chìa khoá nhà" dùng chung cho mọi bridge — start.bat sinh trước; đây
 # chỉ là fallback (ghi atomic bằng .NET để không race với bridge khác)
 $TokenFp = Join-Path $WorkDir ".devin\bridge.token"
+# GetBytes static chỉ có từ .NET 7+ (pwsh 7); PowerShell 5.1 mặc định
+# Windows dùng .NET Framework → phải qua instance Create().GetBytes().
+function Get-CsHex([int]$n) {
+    $r = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    try {
+        $b = New-Object byte[] $n; $r.GetBytes($b)
+        return ([BitConverter]::ToString($b)).Replace('-', '').ToLower()
+    } finally { $r.Dispose() }
+}
 function Get-BridgeToken {
     if (Test-Path $TokenFp) {
         $t = (Get-Content $TokenFp -Raw -Encoding UTF8).Trim()
@@ -44,9 +53,7 @@ function Get-BridgeToken {
     }
     # CSPRNG — Get-Random là System.Random (seed ~32bit, đoán được theo
     # thời điểm process); đây là chìa khoá cho mọi API đặc quyền
-    $t = ([BitConverter]::ToString(
-        [System.Security.Cryptography.RandomNumberGenerator]::GetBytes(24)
-    )).Replace('-', '').ToLower()
+    $t = Get-CsHex 24
     New-Item -ItemType Directory -Force -Path (Split-Path $TokenFp) | Out-Null
     try {
         $fs = [IO.File]::Open($TokenFp, [IO.FileMode]::CreateNew)
@@ -513,8 +520,8 @@ function Add-StandingRule($rec) {
 function ConvertTo-YesFold($s) {
     # "đ" (U+0111) KHÔNG decompose dưới FormD — map tay kẻo "đồng ý"
     # fold thành "đong y" không bao giờ khớp (parity _fold_yes bên .py).
-    $n = ([string]$s).Replace("đ", "d").Replace("Đ", "d") `
-        .Normalize([Text.NormalizationForm]::FormD).ToLower().Trim()
+    $n = ([string]$s).Replace("đ", "d").Replace("Đ", "d").Normalize(
+        [Text.NormalizationForm]::FormD).ToLower().Trim()
     $sb = New-Object Text.StringBuilder
     foreach ($ch in $n.ToCharArray()) {
         if ([Globalization.CharUnicodeInfo]::GetUnicodeCategory($ch) -ne
@@ -532,9 +539,7 @@ function New-Gate($title, [scriptblock]$applyFn) {
     if ($script:LocalPending.Count -ge $PermMax) {
         $script:LocalPending.Clear()
     }
-    $rid = "local-" + ([BitConverter]::ToString(
-        [System.Security.Cryptography.RandomNumberGenerator]::GetBytes(8)
-    )).Replace('-', '').ToLower()
+    $rid = "local-" + (Get-CsHex 8)
     $ts = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
     $script:LocalPending[$rid] = @{ apply = $applyFn; ts = $ts; title = $title
         bind = (Get-PermBind @{} $title) }
@@ -2284,9 +2289,7 @@ function Stage-BotBundle($b64) {
             -ErrorAction SilentlyContinue
         $script:ImportStages.Remove($oldKey)
     }
-    $sid = ([BitConverter]::ToString(
-        [System.Security.Cryptography.RandomNumberGenerator]::GetBytes(6)
-    )).Replace('-','').ToLower()
+    $sid = Get-CsHex 6
     $bundled = @($skills | Sort-Object -Unique)
     $script:ImportStages[$sid] = @{ dir = $tmp; bot = $bot; skills = $bundled }
     return @{ ok = $true; preview = @{

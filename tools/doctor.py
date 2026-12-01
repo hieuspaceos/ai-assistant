@@ -258,6 +258,10 @@ def main(argv=None):
             pos.append(argv[i])
         i += 1
     root = os.path.abspath(pos[0]) if pos else DEFAULT_ROOT
+    # stdout bị redirect → Windows về cp1252 → in 'đ' crash; console thật
+    # đã là UTF-8 (PEP 528) nên chỉ cần replace khi encoding hẹp.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="replace")
     if "--json" in flags:
         print(json.dumps({"checks": run_checks(root, lang)},
                          ensure_ascii=False))

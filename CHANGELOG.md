@@ -67,8 +67,34 @@ phải có mục riêng — `scripts/build-release.sh` fail nếu thiếu.
 - `tests/test-deny-parity.py` — BRAIN_CMD_DENY sống ở 5 file
   (cmd_deny.py canonical + 4 mirror tay): một chỗ thêm interpreter mà
   quên mirror = não "python3.13" lọt qua trên một nền.
+- **Bản portable Windows** (zip thay PyInstaller exe): `start.bat` +
+  Python embeddable PSF-signed (`python\python.exe`, pin
+  `PY_VER=3.12.7`) + deps vendored sẵn trong `Lib\site-packages` — máy
+  học viên không cần cài gì, zip ~17MB giải nén là chạy. Build:
+  `scripts/build-win-portable.sh` (kéo wheel đúng platform qua
+  `pip download --platform win_amd64 --only-binary=:all:` — kể cả
+  binary như lxml của python-docx; ABI derive từ `PY_VER`). Update
+  flow giữ nguyên: `apply-update.py` áp code in-place, không đụng
+  `python\` (whitelist entry `python/` bị abort).
+- `start.bat` set `PYTHONIOENCODING=utf-8` cho mọi python con —
+  stdout redirect vào `.logs` không còn lỗi cp1252 với chữ Việt.
 
 ### Sửa
+- **Tương thích PowerShell 5.1** (bắt được khi verify bản portable
+  trên Windows 11 thật — cả 4 lỗi chỉ xuất hiện trên PS 5.1 mác định,
+  máy dev chạy pwsh không thấy):
+  - `.Method()` đầu dòng sau backtick = ParseError toàn file —
+    `chat-bridge.ps1` chết ngay → :7682 không bao giờ lên. Ngắt sau
+    `(` thay (ConvertTo-YesFold).
+  - `[RandomNumberGenerator]::GetBytes(N)` static chỉ có .NET 7+ —
+    start.bat không ghi được `bridge.token`; chat-bridge/beacon crash
+    tương tự nếu đến fallback. Đổi sang `::Create().GetBytes()`.
+  - `??` null-coalescing là cú pháp PS7 — `beacon.ps1` parse lỗi
+    nguyên file. Đổi sang if/else.
+  - `doctor.py` crash `UnicodeEncodeError` khi stdout bị redirect
+    (cp1252) — `reconfigure(errors="replace")`.
+  - `tests/test-distribution.py` thêm static check chặn tái phát cả
+    3 pattern trên cho mọi `.ps1` + `start.bat`.
 - **Audit skill bank** (sau khi kho công thức lên):
   - `machine_id` giờ validate `[A-Za-z0-9][A-Za-z0-9._-]*` ngay ở
     `/api/pair` + chặn lần nữa trước khi ghi `skills/<org>/<mid>.json`

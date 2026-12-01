@@ -17,8 +17,10 @@ $SKILLS_DIR = Join-Path $Devin "skills"
 $TOKEN_FP  = Join-Path $Devin "bridge.token"
 $BRIDGE    = "http://127.0.0.1:7682"
 $BEACON_VER = 1
-$INTERVAL = [int]($env:TROLY_BEACON_INTERVAL ?? "900")
-$PAIR_RETRY = [int]($env:TROLY_PAIR_RETRY ?? "300")   # chờ admin duyệt
+# ?? là syntax PS7 — PowerShell 5.1 mặc định Windows parse lỗi nguyên
+# file; dùng if/else tường minh.
+$INTERVAL = if ($env:TROLY_BEACON_INTERVAL) { [int]$env:TROLY_BEACON_INTERVAL } else { 900 }
+$PAIR_RETRY = if ($env:TROLY_PAIR_RETRY) { [int]$env:TROLY_PAIR_RETRY } else { 300 }   # chờ admin duyệt
 $FAIL_SLEEPS = @(300, 900, 1800)      # backoff quay vòng 5'→15'→30'
 
 function Read-File($fp) {
@@ -63,10 +65,12 @@ function Collector-Post($path, $key, $payload, $base) {
 function Machine-Id {
     $mid = Read-File $MID_FP
     if (-not $mid) {
-        $mid = -join ((1..16) | ForEach-Object {
-            [BitConverter]::ToString(
-                [Security.Cryptography.RandomNumberGenerator]::GetBytes(1))
-        }).Replace("-", "").ToLower()
+        # GetBytes static chỉ có .NET 7+ — PS 5.1 dùng instance Create().
+        $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+        try {
+            $b = New-Object byte[] 16; $rng.GetBytes($b)
+            $mid = ([BitConverter]::ToString($b)).Replace("-", "").ToLower()
+        } finally { $rng.Dispose() }
         Write-600 $MID_FP $mid
     }
     return $mid
@@ -147,7 +151,7 @@ function Collect-Snapshot {
         if (-not $poll.reset) {
             foreach ($e in $poll.events) {
                 $t = "$($e.t)"; if (-not $t) { $t = "?" }
-                $counts[$t] = ($counts[$t] ?? 0) + 1
+                $counts[$t] = $(if ($null -ne $counts[$t]) { $counts[$t] } else { 0 }) + 1
             }
         }
         Write-600 $CURSOR_FP "$($poll.next)"

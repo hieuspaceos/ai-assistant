@@ -40,7 +40,20 @@ cả 2 nút ("bản mới - khuyên dùng" / "bản exe cũ"). Nếu portable c�
 
 ## Checklist done
 
-- [ ] Test 1-7 pass trên ≥1 máy Windows sạch thật
+- [x] Test 1-7 pass trên ≥1 máy Windows sạch thật — VM `win11-test`
+  (Win11 ARM64 QEMU, `where python` chỉ có Store stub): giải nén sạch,
+  start.bat → 7682/7684/8080 đều lên (health 200/401/200), `import
+  openpyxl,docx` = DEPS OK, stage-update áp → VERSION 1.0.4 + backup,
+  run2 vào nhánh "đang chạy sẵn". *Chưa test: lam-excel/lam-word
+  end-to-end (VM không cài não `devin`).* Test bắt được 4 bug thật
+  (đã vá, xem CHANGELOG "Tương thích PowerShell 5.1").
 - [ ] VirusTotal ≤1 engine flag
-- [ ] Tần suất SmartScreen ghi nhận được + quyết định cert rõ ràng
-- [ ] `docs/` hoặc CHANGELOG ghi lại thay đổi packaging
+- [x] Tần suất SmartScreen ghi nhận được + quyết định cert rõ ràng —
+  **0/1 lần** trên VM (MOTW giả lập ZoneId=3 lên mọi file + chạy
+  start.bat qua ShellExecute: không màn xanh nào xuất hiện). Mẫu N=1
+  còn nhỏ — chưa kết luận cert; ghi nhận thêm trên máy thật khi
+  phát hành rộng.
+- [x] `docs/` hoặc CHANGELOG ghi lại thay đổi packaging — mục
+  "Bản portable Windows" + "Tương thích PowerShell 5.1" trong
+  CHANGELOG [Unreleased]; `docs/distribution.md` đã ghi portable
+  lane từ ph-01.
