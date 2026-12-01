@@ -97,7 +97,7 @@ làm suite đỏ; GATE VM ở cuối ph-01 là điều kiện vào ph-02).
 ## Test
 
 - ph-01 GATE: chạy `start.bat` trên VM Win11 từ zip portable →
-  bridge :7682 trả lời, portal :7685 mở, beacon spawn, tab Terminal
+  bridge :7682 trả lời, portal :8080 mở, beacon spawn, tab Terminal
   qua term-gate vẫn đòi mã kết nối.
 - ph-03: `python tests/run*.py` (hoặc entry hiện hữu) xanh trên macOS
   + CI windows job xanh mà không còn bước parity.

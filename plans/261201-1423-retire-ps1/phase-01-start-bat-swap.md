@@ -47,7 +47,7 @@ code → ph-02 xoá mà không vỡ chức năng.
 - **GATE (bắt buộc trước ph-02):** build lại zip portable, chạy
   `start.bat` trên VM Win11:
   - bridge :7682 `/api/health` (hoặc endpoint tương đương) trả 200;
-  - portal :7685 serve được; beacon process lên; tab "Hỏi trợ lý"
+  - portal :8080 serve được; beacon process lên; tab "Hỏi trợ lý"
     qua term-gate vẫn đòi mã kết nối đúng;
   - process list KHÔNG còn `powershell -File tools\*.ps1` nào ngoài
     `term-gate.ps1` con của ttyd.
