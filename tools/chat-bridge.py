@@ -1762,12 +1762,30 @@ class Acp:
                     os.path.join(os.path.abspath(CWD), ".devin")))
             if dropped and not self._quiet:
                 broadcast({"t": "env_scrub", "dropped": dropped})
-            self.proc = subprocess.Popen(
-                _sandbox_wrap([brain["cmd"]] +
-                              [str(a) for a in brain.get("args") or []]),
-                cwd=CWD, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE, text=True, bufsize=1,
-                env=benv, errors="replace", **_no_window_flags())
+            if platform.system() == "Windows":
+                # Sandbox Windows (S4): cred troly-agent do
+                # setup-agent-user.ps1 tạo → spawn qua ctypes
+                # CreateProcessWithLogonW (agent_spawn). Không cred →
+                # degrade về Popen thường; lỗi spawn → warn + degrade
+                # (parity Start-BrainSandboxed ps1:995-997).
+                try:
+                    import agent_spawn
+                    self.proc = agent_spawn.spawn_brain(
+                        brain, os.path.abspath(CWD),
+                        os.path.join(os.path.abspath(CWD), ".devin",
+                                     "agent-user.cred"), BRIDGE_TOKEN)
+                except Exception as e:
+                    if not self._quiet:
+                        broadcast({"t": "err", "msg":
+                                   "không sandbox được não (" + str(e) +
+                                   ") — trợ lý đang chạy quyền đầy đủ"})
+            if self.proc is None:
+                self.proc = subprocess.Popen(
+                    _sandbox_wrap([brain["cmd"]] +
+                                  [str(a) for a in brain.get("args") or []]),
+                    cwd=CWD, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE, text=True, bufsize=1,
+                    env=benv, errors="replace", **_no_window_flags())
         except OSError:
             # binary não chưa cài → báo UI, bridge vẫn sống để học viên đổi não
             self.dead = True

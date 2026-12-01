@@ -78,6 +78,15 @@ import trực tiếp):
 
 ## Test
 
+- **GATE PASS 01-12 (VM win11-test, QEMU):** `vmgate.ps1` chạy
+  chat-bridge.py cwd riêng `C:\Windows\Temp\tb` + `brain.json`
+  → fakebrain (python.exe đổi tên, vì `python` nằm trong cmd_deny)
+  spawn dưới `troly-agent` qua ctypes → **`pong:troly-agent`**;
+  kill bridge → không process mồ côi (Job Object).
+  Bug sửa trong quá trình verify: ctypes cần `restype`/`argtypes`
+  (handle 64-bit truncate → WinError 6); workdir child cần
+  troly-agent RX (WinError 267); stderr đi pipe thật (không còn
+  NUL như bản C#).
 - **GATE (VM Win11, bắt buộc trước ph-02):**
   - `setup-agent-user.ps1` đã chạy → `.devin/agent-user.cred` tồn tại.
   - Spawn `fakebrain.exe` (fixture S4) qua đường ctypes mới →

@@ -50,7 +50,7 @@ Vá consent + guard trước khi mọi tính năng khác đặt lên nó.
 - [~] **`261127-0026-phong-van-upgrade`** — buổi phỏng vấn theo D1–D8;
   prose, độc lập. Giữ tính trò chuyện khám phá (ràng buộc chủ).
 - [~] **`261127-1500-silent-worker`** — spike 00 trước → go/no-go.
-- [ ] **`261201-1423-retire-ps1`** — nghỉ hưu parity `.ps1`
+- [~] **`261201-1423-retire-ps1`** — nghỉ hưu parity `.ps1`
   (~5.000 dòng): `start.bat` → `%PY%`, xoá bridge/beacon/serve/
   install-brain `.ps1` + test parity, gỡ nhánh ps1 khỏi suite,
   sửa CI S4. Windows chỉ còn đường portable zip (đã chốt 01-12).
