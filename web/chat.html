@@ -307,7 +307,7 @@ const STR = {
     permAdviceAsk: 'Trợ lý phụ gợi ý bạn đọc kỹ: ',
     undoChip: 'đã đụng {n} file', undoBtn: '↩ Hoàn tác',
     undoSure: 'Trả {n} file về trước việc này?\n(file mới tạo sẽ vào thùng rác, không mất hẳn)',
-    undoDone: 'Đã hoàn tác ✓',
+    undoDone: 'Đã hoàn tác ✓', undoPartial: '(một phần)',
   },
   en: {
     hints: [{label: 'Start the interview', text: '/interview'},
@@ -332,7 +332,7 @@ const STR = {
     permAdviceAsk: 'The helper advisor suggests reading carefully: ',
     undoChip: 'touched {n} files', undoBtn: '↩ Undo',
     undoSure: 'Restore {n} files to before this task?\n(newly created files move to trash, not lost)',
-    undoDone: 'Undone ✓',
+    undoDone: 'Undone ✓', undoPartial: '(partial)',
   },
 };
 let S = STR.vi;
@@ -593,7 +593,8 @@ function addCheckpoint(ev) {
   d.dataset.ckptTurn = ev.turn;
   const files = [...(ev.changed||[]), ...(ev.deleted||[]), ...(ev.created||[])];
   const lbl = document.createElement('span');
-  lbl.textContent = S.undoChip.replace('{n}', n);
+  lbl.textContent = S.undoChip.replace('{n}', n) +
+                    (ev.partial ? ' ' + S.undoPartial : '');
   const b = document.createElement('button');
   b.textContent = S.undoBtn;
   b.title = files.slice(0, 12).join('\n');   // danh sách file — hover xem

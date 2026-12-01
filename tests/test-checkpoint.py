@@ -134,6 +134,60 @@ try:
     res3, code3 = cb._checkpoint_undo(1)
     check("undo turn đã prune → 404", code3 == 404, str(res3))
 
+    # ---------- 7. cap per-root: folder RW to bị skip nguyên cụm ----------
+    # (audit-7 ph-03) — manifest kèm skipped_roots + warn event + diff
+    # không báo deleted ma + undo vẫn cover phần còn lại.
+    big_root = tempfile.mkdtemp(prefix="ckpt-big-")
+    for i in range(8):
+        with open(os.path.join(big_root, "b%d.txt" % i), "w") as f:
+            f.write("x")
+    old_cap = cb.CKPT_ROOT_FILES
+    cb.CKPT_ROOT_FILES = 5            # hạ cap — 8 file = "quá lớn"
+    cb._perm_entries = lambda: [{"path": big_root,
+                                 "access": "read-write"}]
+    try:
+        events.clear()
+        ws_file = wfile("keep.txt", "orig")
+        cb._checkpoint_begin(50)
+        man50 = json.load(open(os.path.join(
+            cb.CKPT_ROOT, "50", "manifest.json"), encoding="utf-8"))
+        rp = os.path.realpath(big_root)
+        check("root to → skipped_roots",
+              any(s["path"] == rp
+                  for s in (man50.get("skipped_roots") or [])),
+              str(man50.get("skipped_roots")))
+        check("file trong root to KHÔNG chụp",
+              not any(k.startswith(rp) for k in man50["files"]),
+              str(list(man50["files"])[:3]))
+        check("warn event folder to",
+              any(e.get("t") == "warn" for e in events), str(events))
+        with open(ws_file, "w") as f:
+            f.write("changed")
+        with open(os.path.join(big_root, "b0.txt"), "w") as f:
+            f.write("zz")
+        cb._checkpoint_end(50)
+        ev50 = [e for e in events if e.get("t") == "checkpoint"]
+        check("checkpoint event kèm partial",
+              bool(ev50) and ev50[0].get("partial") is True, str(ev50))
+        idx50 = [t for t in cb._ckpt_load_index()["turns"]
+                 if t["turn"] == 50][0]
+        alldiff = (idx50["changed"] + idx50["created"]
+                   + idx50["deleted"])
+        check("diff không đụng root skip (không deleted/created ma)",
+              not any(p.startswith(rp) for p in alldiff)
+              and not idx50["deleted"], str(alldiff))
+        check("diff thấy keep.txt",
+              idx50["changed"] == [os.path.realpath(ws_file)],
+              str(idx50["changed"]))
+        res50, code50 = cb._checkpoint_undo(50)
+        check("undo vẫn trả file workspace",
+              code50 == 200 and open(ws_file).read() == "orig",
+              str(res50))
+    finally:
+        cb.CKPT_ROOT_FILES = old_cap
+        cb._perm_entries = lambda: []
+        shutil.rmtree(big_root, ignore_errors=True)
+
     # ---------- 6. perf ----------
     for i in range(1500):
         wfile(os.path.join("perf", "f%04d.txt" % i), "data")

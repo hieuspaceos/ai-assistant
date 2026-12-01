@@ -14,6 +14,7 @@ jobs:
       - run: |
           python tests/test-bridges.py
           python tests/test-parity.py
+          python tests/test-ps1-behavior.py
           python tests/test-packs.py
       - name: worker 2-tier (wrangler dev + D1 local)
         env:
@@ -66,6 +67,11 @@ jobs:
           icacls C:\Windows\Temp\fakebrain-bin /grant "troly-agent:(OI)(CI)RX" /Q | Out-Null
       - name: sandbox smoke test
         run: tests/test-agent-spawn.ps1
+      - name: ps1 behavioral parity (audit-7 ph-04/06)
+        # extract function khỏi monolith + chạy vector chung; spawn
+        # bridge thật + não giả treo → watchdog tự-tỉnh phải gỡ lượt
+        # kẹt không cần request (portal đóng = không poll).
+        run: python tests/test-ps1-behavior.py
 
   build:
     needs: [test, test-windows]

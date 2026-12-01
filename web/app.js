@@ -1451,7 +1451,8 @@ $('#folder-save').onclick = async () => {
   $('#folder-path').value = '';
   $('#folder-add').hidden = true;
   $('#folder-add-btn').hidden = false;
-  if (r.pending) await uiAlert(t('gateTitle'), r.msg || t('gateMsg'));
+  if (r.pending) await uiAlert(t('gateTitle'),
+    (r.msg || t('gateMsg')) + (r.warn ? '\n\n⚠ ' + r.warn : ''));
   renderFolders();
 };
 

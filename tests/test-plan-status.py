@@ -36,6 +36,10 @@ print("== --check trên repo thật ==")
 check(ps.cmd_check() == 0, "--check pass sạch")
 
 print("== --check bắt lệch trên bản copy ==")
+# audit-7 ph-02: snapshot file thật TRƯỚC redirect — mọi đường ghi lách
+# qua global (default-arg bind lúc def-time…) phải bị bắt ở assert cuối.
+real_fp = ps.STATUS_FP
+real_bytes = open(real_fp, "rb").read()
 tmp = tempfile.mkdtemp(prefix="planstatus-")
 shutil.copytree(ps.PLANS, os.path.join(tmp, "plans"))
 ps.PLANS = os.path.join(tmp, "plans")
@@ -65,6 +69,8 @@ try:
         check(True, "status lạ bị từ chối")
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
+    check(open(real_fp, "rb").read() == real_bytes,
+          "status.json thật bất biến sau section copy")
 
 print("FAIL" if fail else "ALL PASS")
 sys.exit(1 if fail else 0)

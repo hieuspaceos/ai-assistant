@@ -35,8 +35,11 @@ _BOX2STATUS = {"x": "done", "~": "in_progress", " ": "pending",
                "~O": "waiting_owner"}
 
 
-def load_entries(fp=STATUS_FP):
-    """status.json → list dict, giữ thứ tự dòng."""
+def load_entries(fp=None):
+    """status.json → list dict, giữ thứ tự dòng. fp=None resolve
+    STATUS_FP lúc call-time — test redirect module-global phải tính
+    (audit-7: default-arg bind lúc def-time lách redirect)."""
+    fp = fp or STATUS_FP
     out = []
     if not os.path.exists(fp):
         return out
@@ -58,7 +61,8 @@ def load_entries(fp=STATUS_FP):
     return out
 
 
-def save_entries(entries, fp=STATUS_FP):
+def save_entries(entries, fp=None):
+    fp = fp or STATUS_FP
     tmp = fp + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         for e in entries:

@@ -274,6 +274,25 @@ function Get-PermBind($tc, $title) {
               value_hash = $h.Substring(0, 16) }
 }
 
+function Pick-AllowOption($opts, [switch]$NoFallback) {
+    # parity _pick_allow .py (audit-3 M1, audit-7 port): ưu tiên
+    # allow_once — một cú bấm "Đồng ý" không được leo thành quyền vĩnh
+    # viễn: não xếp allow_always trước allow_once trong opts mà pick
+    # allow* đầu tiên thì auto-duyệt trả always. Không có once thì
+    # allow* bất kỳ; cuối cùng opts[0] trừ khi -NoFallback (typed-yes,
+    # __task_grant__: pick nhầm nút TỪ CHỐI là ngược ý học viên).
+    # Bẫy: lọc allow* TRƯỚC rồi mới tìm "once" — tìm "once" toàn cục là
+    # pick nhầm reject_once (bẫy đã ghi ở docstring .py :972-974).
+    $allows = @($opts | Where-Object {
+        "$($_.kind)".ToLower().StartsWith("allow") })
+    $once = $allows | Where-Object {
+        "$($_.kind)".ToLower() -match "once" } | Select-Object -First 1
+    if ($once) { return [string]$once.optionId }
+    if ($allows.Count) { return [string]$allows[0].optionId }
+    if (-not $NoFallback -and $opts.Count) { return [string]$opts[0].optionId }
+    return $null
+}
+
 # Hash-chain (harness-lessons ph-04, parity _consent_chain .py): seq +
 # prev = sha256(bytes-dòng-trước). prev hash BYTES THẬT trong file nên
 # chuỗi nối tiếp được qua cả hai writer; dòng legacy (thiếu seq) ngắt
@@ -281,6 +300,11 @@ function Get-PermBind($tc, $title) {
 $script:ConsentSeq = -1
 $script:ConsentPrev = $null
 $script:ConsentLoaded = $false
+# audit-7 ph-05: advisor lane chưa port sang .ps1 — brain.json.advisor
+# tồn tại thì warn một lần/boot + audit row ghi advisor="unsupported"
+# (không im lặng về lane vắng — tính năng mất lặng là lỗi tệ nhất).
+$script:AdvisorConfigured = $false
+$script:AdvisorWarned = $false
 
 function Write-ConsentAudit($rid, $action, $summary, $who, $at, $result, $bind, $source, $grant) {
     try {
@@ -302,6 +326,8 @@ function Write-ConsentAudit($rid, $action, $summary, $who, $at, $result, $bind, 
                 created_by = ([string]$grant.created_by)
                 grant_scope = ([string]$grant.grant_scope)
                 expires = [int64]$grant.expires } }
+        if ($script:AdvisorConfigured) {   # ph-05 — lane vắng cũng ghi
+            $row.advisor = "unsupported" }
         # Nối chuỗi: đọc file 1 lần lúc boot, sau đó O(1)/ghi — dòng
         # cuối có seq → tiếp chuỗi, không thì genesis mới.
         if (-not $script:ConsentLoaded) {
@@ -997,6 +1023,20 @@ function Start-Brain {
     # Bật (hoặc đổi) não: giết agent cũ nếu còn sống, spawn theo brain.json
     # rồi bắt tay ACP chuẩn (initialize + session/new).
     $brain = Get-Brain
+    # audit-7 ph-05: advisor (não phụ soi card trước khi hiện) chưa port
+    # sang .ps1 — cấu hình có trong brain.json thì warn TƯỜNG MINH một
+    # lần/boot thay vì mất tính năng im lặng.
+    if ($brain.PSObject.Properties["advisor"] -and $brain.advisor) {
+        $script:AdvisorConfigured = $true
+        if (-not $script:AdvisorWarned) {
+            $script:AdvisorWarned = $true
+            Push-Event ([ordered]@{ t = "warn"; msg =
+                "não phụ advisor chưa hỗ trợ trên Windows — card xin phép " +
+                "vẫn hiện bình thường, không có bước soi trước" })
+        }
+    } else {
+        $script:AdvisorConfigured = $false
+    }
     Stop-Brain   # giết não cũ — cả hai đường (Process.Kill / Job Object)
     foreach ($sub in @($script:AcpSub, $script:AcpErrSub)) {
         try { if ($sub) { Unregister-Event -SourceIdentifier $sub.SourceIdentifier } } catch {}
@@ -1211,11 +1251,7 @@ function Drain-Queue {
                     if ($null -ne $srule) {
                         $srule.use_count = [int]$srule.use_count + 1
                         try { Save-StandingRules $srules } catch {}
-                        $spick = $null
-                        foreach ($o in $opts) {
-                            if ([string]$o.kind -match '^(?i)allow') { $spick = $o.optionId; break }
-                        }
-                        if ($null -eq $spick -and $opts.Count) { $spick = $opts[0].optionId }
+                        $spick = Pick-AllowOption $opts
                         Push-Event ([ordered]@{ t = "perm:auto"; title = $ttl
                             pattern = ("standing:" + $(if ($srule.site) { $srule.site } else { "?" })) })
                         Write-ConsentAudit $m.id "perm" $ttl "standing" 0 `
@@ -1240,11 +1276,7 @@ function Drain-Queue {
             $gkey = $null
             if (-not $orgHit) { $gkey = Test-GrantHit $tc $ttl }
             if ($null -ne $gkey) {
-                $gpick = $null
-                foreach ($o in $opts) {
-                    if ([string]$o.kind -match '^(?i)allow') { $gpick = $o.optionId; break }
-                }
-                if ($null -eq $gpick -and $opts.Count) { $gpick = $opts[0].optionId }
+                $gpick = Pick-AllowOption $opts
                 Push-Event ([ordered]@{ t = "perm:auto"; title = $ttl
                     pattern = ("grant:" + $gkey) })
                 Write-ConsentAudit $m.id "perm" $ttl "grant" 0 `
@@ -1293,11 +1325,7 @@ function Drain-Queue {
             } catch {}
             }
             if ($alMatched) {
-                $allow = $null
-                foreach ($o in $opts) {
-                    if ([string]$o.kind -match '^(?i)allow') { $allow = $o; break }
-                }
-                $pick = if ($allow) { $allow.optionId } elseif ($opts.Count) { $opts[0].optionId } else { $null }
+                $pick = Pick-AllowOption $opts
                 Push-Event ([ordered]@{ t = "perm:auto"; title = $ttl; pattern = $alMatched })
                 try {
                     if ($null -ne $pick) {
@@ -1596,6 +1624,10 @@ $script:CkptFileCap = 50MB       # file lớn hơn → bỏ khỏi snapshot
 $script:CkptTurnCap = 500MB      # một checkpoint chụp tối đa
 $script:CkptSkipDirs = @(".trash", ".logs", "__pycache__", ".git")
 $script:CkptEpochTicks = 116444736000000000  # FILETIME(1970-01-01)
+# audit-7 ph-03: cap PER-ROOT ngoài workspace/ (parity CKPT_ROOT_* .py)
+# — grant RW folder to từng copy file cá nhân vào .trash + chặn prompt.
+$script:CkptRootFiles = if ($env:TROLY_CKPT_ROOT_FILES) { [int]$env:TROLY_CKPT_ROOT_FILES } else { 5000 }
+$script:CkptRootBytes = if ($env:TROLY_CKPT_ROOT_BYTES) { [long]$env:TROLY_CKPT_ROOT_BYTES } else { 200MB }
 # mt trong manifest = ns-từ-epoch — khớp đơn vị st_mtime_ns của .py
 # nên manifest chuyển qua lại giữa hai bridge vẫn diff đúng.
 function Get-CkptScope {
@@ -1616,32 +1648,82 @@ function Get-CkptScope {
     } catch {}
     return $out
 }
-function Get-CkptScan {
-    # → hashtable realpath → @(size, mt_ns) file thường trong vùng
-    # chụp. Duyệt tay để prune skip-dir + bỏ reparse point (symlink/
-    # junction KHÔNG đi theo — parity lstat + S_ISREG của .py).
+function Get-CkptWalk($root) {
+    # → hashtable realpath → @(size, mt_ns) file thường trong MỘT root.
+    # Duyệt tay để prune skip-dir + bỏ reparse point (symlink/junction
+    # KHÔNG đi theo — parity lstat + S_ISREG của .py).
     $files = @{}
-    foreach ($root in (Get-CkptScope)) {
-        if (-not (Test-Path -LiteralPath $root -PathType Container)) { continue }
-        $stack = New-Object System.Collections.Generic.Stack[string]
-        $stack.Push($root)
-        while ($stack.Count) {
-            $dir = $stack.Pop()
-            try {
-                $items = @(Get-ChildItem -LiteralPath $dir -Force -ErrorAction Stop)
-            } catch { continue }
-            foreach ($it in $items) {
-                if ($it.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
-                if ($it.PSIsContainer) {
-                    if ($script:CkptSkipDirs -contains $it.Name) { continue }
-                    $stack.Push($it.FullName); continue
-                }
-                $mt = ($it.LastWriteTimeUtc.ToFileTimeUtc() - $script:CkptEpochTicks) * 100
-                $files[(Resolve-RealPath ([IO.Path]::GetFullPath($it.FullName).TrimEnd('\','/').ToLower()))] = @([long]$it.Length, [long]$mt)
+    if (-not (Test-Path -LiteralPath $root -PathType Container)) { return $files }
+    $stack = New-Object System.Collections.Generic.Stack[string]
+    $stack.Push($root)
+    while ($stack.Count) {
+        $dir = $stack.Pop()
+        try {
+            $items = @(Get-ChildItem -LiteralPath $dir -Force -ErrorAction Stop)
+        } catch { continue }
+        foreach ($it in $items) {
+            if ($it.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
+            if ($it.PSIsContainer) {
+                if ($script:CkptSkipDirs -contains $it.Name) { continue }
+                $stack.Push($it.FullName); continue
             }
+            $mt = ($it.LastWriteTimeUtc.ToFileTimeUtc() - $script:CkptEpochTicks) * 100
+            $files[(Resolve-RealPath ([IO.Path]::GetFullPath($it.FullName).TrimEnd('\','/').ToLower()))] = @([long]$it.Length, [long]$mt)
         }
     }
     return $files
+}
+function Get-CkptProbe($root) {
+    # → @(files, bytes) đếm nhanh — DỪNG SỚM khi vượt cap: chỉ cần biết
+    # "quá lớn không" (cảnh báo grant RW + quyết skip root), không walk
+    # hết folder triệu file (parity _ckpt_probe .py, audit-7 ph-03).
+    $nf = 0L; $nb = 0L
+    if (-not (Test-Path -LiteralPath $root -PathType Container)) { return @($nf, $nb) }
+    $stack = New-Object System.Collections.Generic.Stack[string]
+    $stack.Push($root)
+    while ($stack.Count) {
+        $dir = $stack.Pop()
+        try {
+            $items = @(Get-ChildItem -LiteralPath $dir -Force -ErrorAction Stop)
+        } catch { continue }
+        foreach ($it in $items) {
+            if ($it.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
+            if ($it.PSIsContainer) {
+                if ($script:CkptSkipDirs -contains $it.Name) { continue }
+                $stack.Push($it.FullName); continue
+            }
+            $nf++; $nb += [long]$it.Length
+        }
+        if ($nf -gt $script:CkptRootFiles -or $nb -gt $script:CkptRootBytes) {
+            return @($nf, $nb)
+        }
+    }
+    return @($nf, $nb)
+}
+function Get-CkptScan {
+    # → @($files, $skipped_roots): root ngoài workspace\ vượt cap bị bỏ
+    # NGUYÊN CỤM (đếm rẻ trước, không copy — parity _ckpt_scan .py).
+    # workspace\ (root đầu) không cap. Hai caller (Invoke-CkptBegin/End)
+    # dùng chung kết quả — diff cuối lượt không báo "deleted" ma từ
+    # root đã skip.
+    $files = @{}; $skipped = @()
+    $roots = @(Get-CkptScope)
+    for ($i = 0; $i -lt $roots.Count; $i++) {
+        $root = $roots[$i]
+        if ($i -gt 0) {
+            $st = Get-CkptProbe $root
+            if ($st[0] -gt $script:CkptRootFiles -or $st[1] -gt $script:CkptRootBytes) {
+                $skipped += [ordered]@{
+                    path = $root; est_files = $st[0]; est_bytes = $st[1]
+                    why = "folder quá lớn — không có Hoàn tác cho file trong đó" }
+                continue
+            }
+        }
+        foreach ($kv in (Get-CkptWalk $root).GetEnumerator()) {
+            $files[$kv.Key] = $kv.Value
+        }
+    }
+    return @($files, $skipped)
 }
 function Get-CkptIndex {
     # entry chuẩn hoá về hashtable (Copy-Props) để caller gán field
@@ -1707,10 +1789,16 @@ function Invoke-CkptBegin($rid) {
     # cùng handler). File >cap/cap-turn vượt → vào skipped, không im
     # lặng. Loop đơn luồng nên không cần lock như _ckpt_lock bên .py.
     try {
-        $cur = Get-CkptScan
+        $sc = Get-CkptScan; $cur = $sc[0]; $skRoots = $sc[1]
         $cdir = Join-Path $script:CkptRoot ([string]$rid)
         $pv = Get-CkptPrevManifest; $prevDir = $pv[0]; $prevFiles = $pv[1]
         $files = @{}; $skipped = @()
+        foreach ($sr in @($skRoots)) {
+            Push-Event ([ordered]@{ t = "warn"; msg =
+                ("folder " + $(if ($n2 = Split-Path $sr.path -Leaf) { $n2 } else { $sr.path }) +
+                 " quá lớn nên lượt này không có Hoàn tác cho file trong đó — " +
+                 "thu hẹp quyền hoặc bỏ qua nếu không cần") })
+        }
         $total = 0L; $n = 0
         foreach ($kv in $cur.GetEnumerator()) {
             $src = $kv.Key; $size = [long]$kv.Value[0]; $mt = [long]$kv.Value[1]
@@ -1746,12 +1834,14 @@ function Invoke-CkptBegin($rid) {
         Save-Json (Join-Path $cdir "manifest.json") ([ordered]@{
             turn = $rid
             ts = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
-            files = $files; skipped = $skipped })
+            files = $files; skipped = $skipped
+            skipped_roots = @($skRoots) })
         $idx = Get-CkptIndex
         $idx.turns += [ordered]@{
             turn = $rid; ts = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
             used = $false; changed = @(); created = @(); deleted = @()
-            skipped = @($skipped | ForEach-Object { $_.path }) }
+            skipped = @($skipped | ForEach-Object { $_.path })
+            skipped_roots = @($skRoots | ForEach-Object { $_.path }) }
         Save-CkptIndex $idx
         Invoke-CkptPrune
     } catch {}   # fail-open — checkpoint hỏng không chặn chat
@@ -1765,7 +1855,8 @@ function Invoke-CkptEnd($rid) {
         if (-not $m -or -not $m.files) { return }
         $old = @{}
         foreach ($p in $m.files.PSObject.Properties) { $old[$p.Name] = $p.Value }
-        $cur = Get-CkptScan
+        $sc = Get-CkptScan; $cur = $sc[0]   # cùng luật skip-root lúc
+                                          # begin — không báo deleted ma
         $changed = @(); $created = @(); $deleted = @()
         foreach ($kv in $cur.GetEnumerator()) {
             $p = $kv.Key
@@ -1790,11 +1881,15 @@ function Invoke-CkptEnd($rid) {
         Save-CkptIndex $idx
         $n = $changed.Count + $created.Count + $deleted.Count
         if ($n) {
-            Push-Event ([ordered]@{
+            $ev = [ordered]@{
                 t = "checkpoint"; turn = $rid; n = $n
                 changed = @($changed | Select-Object -First 50)
                 created = @($created | Select-Object -First 50)
-                deleted = @($deleted | Select-Object -First 50) })
+                deleted = @($deleted | Select-Object -First 50) }
+            if ($m.skipped_roots -and @($m.skipped_roots).Count) {
+                $ev["partial"] = $true   # UI gắn nhãn Hoàn tác một phần
+            }
+            Push-Event $ev
         }
     } catch {}   # diff hỏng → chỉ mất nút Hoàn tác, không chặn chat
 }
@@ -2465,15 +2560,29 @@ $listener.TimeoutManager.RequestQueue = [timespan]::FromSeconds(30)
 $listener.TimeoutManager.IdleConnection = [timespan]::FromSeconds(60)
 Write-Host "chat-bridge: http://localhost:$Port  (cwd=$WorkDir)"
 
+# Loop tự tỉnh ~1s (audit-7 ph-06): BeginGetContext + WaitOne thay
+# blocking GetContext — watchdog/expire tick đều đặn kể cả khi KHÔNG có
+# request nào (portal tab đóng/freeze trước đây để lượt kẹt treo vĩnh
+# viễn). Vẫn đơn luồng: chỉ main loop đụng $script:* — không race.
+$TickMs = 1000
+$pendingAsync = $null   # BeginGetContext treo giữ xuyên vòng — bắt
+                        # buộc EndGetContext trước khi Begin cái khác
 try {
     while ($listener.IsListening) {
+        if ($null -eq $pendingAsync) {
+            $pendingAsync = $listener.BeginGetContext($null, $null)
+        }
         $ctx = $null
-        try { $ctx = $listener.GetContext() } catch { break }
+        if ($pendingAsync.AsyncWaitHandle.WaitOne($TickMs)) {
+            try { $ctx = $listener.EndGetContext($pendingAsync) } catch { break }
+            $pendingAsync = $null
+        }
+        # $ctx = $null → nhịp trống: chỉ tick watchdog/expire rồi continue.
         Drain-Queue
         # Watchdog lượt treo (parity _turn_watchdog bên .py): não sống nhưng
         # không trả done/err quá $TurnTimeout → PromptBusy kẹt 409 vĩnh viễn.
-        # Loop đơn luồng không có Timer nên mỗi request là một nhịp — portal
-        # poll ~1s nên tick đủ dày; Push-Event err tự clear PromptBusy.
+        # Loop tự tỉnh ~1s nên gỡ được cả khi portal không poll; Push-Event
+        # err tự clear PromptBusy.
         if ($script:PromptBusy -and $script:PromptSince -and
             ((Get-Date) - $script:PromptSince).TotalSeconds -gt $TurnTimeout) {
             Push-Event ([ordered]@{ t = "err"; msg = "trợ lý bị kẹt quá lâu — mình đang khởi động lại não" })
@@ -2487,10 +2596,9 @@ try {
             $script:AcpDead = $true
             Push-BrainErrCard
         }
-        # Card quá TTL tự đóng (parity _perm_sweeper bên .py — loop đơn
-        # luồng không có thread nền nên mỗi request là một nhịp; portal
-        # poll ~1s nên đủ dày). Expire → pop + perm_expired cho UI +
-        # lỗi JSON-RPC cho não + audit "expired".
+        # Card quá TTL tự đóng (parity _perm_sweeper bên .py — loop tự
+        # tỉnh ~1s thay cho "mỗi request một nhịp"). Expire → pop +
+        # perm_expired cho UI + lỗi JSON-RPC cho não + audit "expired".
         $nowS = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
         $expired = @()
         foreach ($k in @($script:PermPending.Keys)) {
@@ -2518,6 +2626,7 @@ try {
                 } catch {}
             }
         }
+        if ($null -eq $ctx) { continue }   # nhịp trống — không request
         try {
             $path = $ctx.Request.Url.AbsolutePath
             $origin = $ctx.Request.Headers["Origin"]
@@ -2736,14 +2845,12 @@ try {
                         $ut = $utext0; if ($ut.Length -gt 4000) { $ut = $ut.Substring(0,4000) }
                         Push-Event ([ordered]@{ t = "user_msg"; text = $ut
                                     ts = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() })
-                        # Chỉ nhận option kind allow* — KHÔNG fallback
-                        # opts[0] (có thể là nút TỪ CHỐI — parity .py).
-                        $pick = $null
-                        if ($kind -eq "perm") {
-                            foreach ($o in @($rec.opts)) {
-                                if ("$($o.kind)".ToLower().StartsWith("allow")) { $pick = $o.optionId; break }
-                            }
-                        } else { $pick = "ok" }
+                        # Chỉ nhận option kind allow* ưu tiên once —
+                        # KHÔNG fallback opts[0] (có thể là nút TỪ CHỐI —
+                        # parity .py; audit-7 vá latent bug pick always).
+                        $pick = if ($kind -eq "perm") {
+                            Pick-AllowOption @($rec.opts) -NoFallback
+                        } else { "ok" }
                         if ($script:TypedYes -contains $ny -and $null -ne $pick) {
                             if ($kind -eq "perm") {
                                 $script:PermPending.Remove($rid)
@@ -3465,10 +3572,8 @@ try {
                         # exec-allowlist.json (audit-3 M1). CHỈ ghi khi
                         # card có option allow* thật — kẻo grant "ma"
                         # auto-duyệt lượt sau trong khi lượt này bị từ chối.
-                        $pick = $null
-                        foreach ($o in $rec.opts) {
-                            if ([string]$o.kind -match '^(?i)allow') { $pick = $o.optionId; break }
-                        }
+                        # -NoFallback giữ đúng guard "chỉ allow* thật".
+                        $pick = Pick-AllowOption @($rec.opts) -NoFallback
                         if ($null -ne $pick) {
                             $gk = if ($rec.grant_key) { $rec.grant_key } `
                                   else { Get-GrantKey @{} $rec.title }
@@ -3641,6 +3746,23 @@ try {
                     }.GetNewClosure())
                     $resp = @{ pending = $rid; msg = "đã gửi thẻ xác nhận vào chat — bấm Đồng ý để có hiệu lực" }
                     if ($bad.Count) { $resp.skipped = $bad }
+                    if ($lv -eq "read-write") {
+                        # audit-7 ph-03: folder to → checkpoint bỏ root
+                        # nguyên cụm → cảnh báo trước khi bấm Đồng ý
+                        # (probe đếm rẻ, dừng sớm — không chặn grant).
+                        $big = @()
+                        foreach ($p0 in $paths) {
+                            $st = Get-CkptProbe $p0
+                            if ($st[0] -gt $script:CkptRootFiles -or $st[1] -gt $script:CkptRootBytes) {
+                                $nm = Split-Path $p0 -Leaf
+                                $big += $(if ($nm) { $nm } else { $p0 })
+                            }
+                        }
+                        if ($big.Count) {
+                            $resp.warn = "folder " + (($big | Select-Object -First 3) -join ", ") +
+                                " lớn — Hoàn tác sẽ không cover hết file trong đó"
+                        }
+                    }
                     Send-Json $ctx $resp 202
                 }
             }

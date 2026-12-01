@@ -1075,14 +1075,57 @@ def main():
             "gen_sandbox", os.path.join(TOOLS, "gen-sandbox.py"))
         gs = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(gs)
-        json.dump({"folders": [{"path": os.path.dirname(wd),
-                                "access": "read-write"}]},
-                  open(os.path.join(wd, "workspace",
-                                    "permissions.json"), "w"))
-        prof50 = gs.build_profile(wd)
-        check("50. profile deny-write tools/ + brain.json dù RW grant cha",
-              f'(deny file-write* (subpath "{os.path.join(wd, "tools")}")' in prof50
-              and f'(deny file-write* (literal "{os.path.join(wd, "brain.json")}")' in prof50)
+        permfp50 = os.path.join(wd, "workspace", "permissions.json")
+        orig50 = (open(permfp50).read() if os.path.exists(permfp50)
+                  else None)
+        try:
+            json.dump({"folders": [{"path": os.path.dirname(wd),
+                                    "access": "read-write"}]},
+                      open(permfp50, "w"))
+            prof50 = gs.build_profile(wd)
+            check("50. profile deny-write tools/ + brain.json dù RW grant cha",
+                  f'(deny file-write* (subpath "{os.path.join(wd, "tools")}")' in prof50
+                  and f'(deny file-write* (literal "{os.path.join(wd, "brain.json")}")' in prof50)
+        finally:
+            # audit-7 ph-02: grant RW dirname(wd) = cả TMPDIR mà không
+            # restore → checkpoint của test 54 cùng wd quét cả TMPDIR →
+            # đỏ deterministic trên máy có TMPDIR lớn.
+            if orig50 is None:
+                try:
+                    os.unlink(permfp50)
+                except OSError:
+                    pass
+            else:
+                open(permfp50, "w").write(orig50)
+        check("50b. permissions.json restore y như cũ",
+              (not os.path.exists(permfp50)) if orig50 is None
+              else open(permfp50).read() == orig50)
+
+        # 50c/50d (audit-7 ph-03): grant RW folder >cap → response kèm
+        # warn (không chặn grant); grant read → không warn. Cancel card
+        # sau mỗi POST để không để lại pending gate.
+        bigdir50 = tempfile.mkdtemp(prefix="perm-big-")
+        try:
+            for i in range(5100):
+                open(os.path.join(bigdir50, "f%04d" % i), "w").close()
+            s, b, _ = http("POST", b3 + f"/api/permissions?token={TOKEN}",
+                           {"paths": [bigdir50], "access": "read-write"})
+            check("50c. grant RW folder to → warn trong response",
+                  s == 202 and bool(b.get("warn")), f"{s} {b}")
+            if b.get("pending"):
+                http("POST", b3 + f"/api/respond?token={TOKEN}",
+                     {"id": b["pending"], "optionId": "__cancel__"},
+                     headers={"Origin": "http://localhost:8080"})
+            s, b, _ = http("POST", b3 + f"/api/permissions?token={TOKEN}",
+                           {"paths": [bigdir50], "access": "read"})
+            check("50d. grant read folder to → không warn",
+                  s == 202 and not b.get("warn"), f"{s} {b}")
+            if b.get("pending"):
+                http("POST", b3 + f"/api/respond?token={TOKEN}",
+                     {"id": b["pending"], "optionId": "__cancel__"},
+                     headers={"Origin": "http://localhost:8080"})
+        finally:
+            shutil.rmtree(bigdir50, ignore_errors=True)
 
         # 51: /api/secrets qua consent gate — POST → 202, file CHƯA ghi;
         # approve đúng Origin → mới ghi (audit v6: agent tự gọi url mới =
@@ -1290,6 +1333,16 @@ def main():
         check("56c. _pick_allow không có allow → opts[0] (y cũ)",
               cbm._pick_allow([{"optionId": "r1", "kind": "reject"},
                                {"optionId": "r2", "kind": "reject"}]) == "r1")
+        # audit-7 ph-01: fallback=False (typed-yes, __task_grant__) —
+        # chỉ nhận allow* thật, vẫn ưu tiên once.
+        check("56f. _pick_allow fallback=False vẫn ưu tiên once",
+              cbm._pick_allow([{"optionId": "a", "kind": "allow_always"},
+                               {"optionId": "b", "kind": "allow_once"}],
+                              fallback=False) == "b")
+        check("56g. _pick_allow fallback=False không allow → None",
+              cbm._pick_allow([{"optionId": "r", "kind": "reject_once"},
+                               {"optionId": "r2", "kind": "reject_always"}],
+                              fallback=False) is None)
 
         # M3: deny regex bắt interpreter hậu tố version + binary còn sót
         for _c in ("python3.12", "ipython", "pypy", "ksh", "csh", "brew",

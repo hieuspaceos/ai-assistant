@@ -221,7 +221,9 @@ extension = cánh tay trên trình duyệt · serve.py = file tĩnh.
   mình duyệt gì); advisor chết/unclear → card hiện bình thường, không
   bao giờ chặn. Config sanitize ở `load_brain` (cmd qua cùng denylist
   với não chính); đổi não chính giữ nguyên field advisor + respawn.
-  `.ps1` không có — degrade an toàn (ghi `PY_ONLY_OK` trong plan).
+  `.ps1` không có — degrade an toàn: brain.json có `advisor` thì bridge
+  warn một lần/boot ("chưa hỗ trợ trên Windows") + audit row ghi
+  `advisor:"unsupported"` (audit-7 ph-05), không im lặng.
 - Agent gọi `POST :7684/api/browser` khi skill cần lái trình duyệt; gọi
   `POST :7682/api/save-page` khi viewer lưu trang clone.
 

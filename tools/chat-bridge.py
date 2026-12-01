@@ -359,6 +359,13 @@ CKPT_MAX_BYTES = 2 * 1024**3         # tổng .trash/checkpoints ≤ 2GB
 CKPT_FILE_CAP = 50 * 1024**2         # file >50MB bỏ khỏi snapshot
 CKPT_TURN_CAP = 500 * 1024**2        # một checkpoint chụp tối đa 500MB
 CKPT_SKIP_DIRS = {".trash", ".logs", "__pycache__", ".git"}
+# audit-7 ph-03: cap PER-ROOT ngoài workspace/ — grant RW folder to như
+# ~/Downloads từng copy file cá nhân vào .trash (privacy/disk) + chặn
+# prompt hàng chục giây (scan đồng bộ trong /api/prompt). workspace/
+# (MC_DIR) không cap — core scope của app.
+CKPT_ROOT_FILES = int(os.environ.get("TROLY_CKPT_ROOT_FILES") or 5000)
+CKPT_ROOT_BYTES = int(os.environ.get("TROLY_CKPT_ROOT_BYTES")
+                      or 200 * 1024**2)
 _ckpt_lock = threading.Lock()
 
 def _ckpt_scope():
@@ -379,27 +386,69 @@ def _ckpt_scope():
         pass
     return out
 
-def _ckpt_scan():
-    """→ {abspath: (size, mtime_ns)} mọi file thường trong vùng chụp.
+def _ckpt_walk(root):
+    """→ {abspath: (size, mtime_ns)} mọi file thường trong MỘT root.
     lstat + skip non-regular: symlink KHÔNG deref ra ngoài (parity
     path_guard)."""
     files = {}
-    for root in _ckpt_scope():
-        if not os.path.isdir(root):
-            continue
-        for dirpath, dirnames, filenames in os.walk(root):
-            dirnames[:] = [d for d in dirnames
-                           if d not in CKPT_SKIP_DIRS]
-            for fn in filenames:
-                p = os.path.join(dirpath, fn)
-                try:
-                    st = os.lstat(p)
-                except OSError:
-                    continue
-                if not stat.S_ISREG(st.st_mode):
-                    continue
-                files[os.path.realpath(p)] = (st.st_size, st.st_mtime_ns)
+    if not os.path.isdir(root):
+        return files
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = [d for d in dirnames
+                       if d not in CKPT_SKIP_DIRS]
+        for fn in filenames:
+            p = os.path.join(dirpath, fn)
+            try:
+                st = os.lstat(p)
+            except OSError:
+                continue
+            if not stat.S_ISREG(st.st_mode):
+                continue
+            files[os.path.realpath(p)] = (st.st_size, st.st_mtime_ns)
     return files
+
+def _ckpt_probe(root):
+    """Đếm nhanh (files, bytes) của một root — DỪNG SỚM khi vượt cap:
+    chỉ cần biết "quá lớn không" (cảnh báo lúc grant RW + quyết skip
+    root), không walk hết folder triệu file (audit-7 ph-03)."""
+    nf = nb = 0
+    if not os.path.isdir(root):
+        return nf, nb
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = [d for d in dirnames
+                       if d not in CKPT_SKIP_DIRS]
+        for fn in filenames:
+            try:
+                st = os.lstat(os.path.join(dirpath, fn))
+            except OSError:
+                continue
+            if not stat.S_ISREG(st.st_mode):
+                continue
+            nf += 1
+            nb += st.st_size
+        if nf > CKPT_ROOT_FILES or nb > CKPT_ROOT_BYTES:
+            return nf, nb
+    return nf, nb
+
+def _ckpt_scan():
+    """→ (files, skipped_roots): files = {abspath: (size, mtime_ns)};
+    skipped_roots = [{path, why, est_files, est_bytes}] — root ngoài
+    workspace/ vượt cap bị bỏ NGUYÊN CỤM (đếm rẻ trước, không copy).
+    workspace/ (root đầu) không cap. Hai caller (_checkpoint_begin/
+    _end) dùng chung kết quả — diff cuối lượt không báo `deleted` ma
+    từ root đã skip."""
+    files, skipped = {}, []
+    for i, root in enumerate(_ckpt_scope()):
+        if i:
+            nf, nb = _ckpt_probe(root)
+            if nf > CKPT_ROOT_FILES or nb > CKPT_ROOT_BYTES:
+                skipped.append({
+                    "path": root, "est_files": nf, "est_bytes": nb,
+                    "why": "folder quá lớn — không có Hoàn tác cho "
+                           "file trong đó"})
+                continue
+        files.update(_ckpt_walk(root))
+    return files, skipped
 
 def _ckpt_load_index():
     try:
@@ -463,11 +512,18 @@ def _checkpoint_begin(rid):
     (cùng handler, đồng bộ). File không đổi so với ckpt trước →
     hardlink; file >cap/cap-turn vượt → vào `skipped`, không im lặng."""
     try:
-        cur = _ckpt_scan()
+        cur, skipped_roots = _ckpt_scan()
         cdir = os.path.join(CKPT_ROOT, str(rid))
         prev_dir, prev_files = _ckpt_prev_manifest()
         man = {"turn": rid, "ts": int(time.time()), "files": {},
-               "skipped": []}
+               "skipped": [], "skipped_roots": skipped_roots}
+        for sr in skipped_roots:
+            broadcast({"t": "warn", "msg":
+                       "folder " + (os.path.basename(sr["path"])
+                                    or sr["path"]) +
+                       " quá lớn nên lượt này không có Hoàn tác cho "
+                       "file trong đó — thu hẹp quyền hoặc bỏ qua nếu "
+                       "không cần"})
         total, n = 0, 0
         for src, (size, mt) in cur.items():
             if size > CKPT_FILE_CAP:
@@ -503,7 +559,8 @@ def _checkpoint_begin(rid):
             idx["turns"].append(
                 {"turn": rid, "ts": man["ts"], "used": False,
                  "changed": [], "created": [], "deleted": [],
-                 "skipped": [s["path"] for s in man["skipped"]]})
+                 "skipped": [s["path"] for s in man["skipped"]],
+                 "skipped_roots": [s["path"] for s in skipped_roots]})
             _ckpt_save_index(idx)
             _ckpt_prune()
     except Exception:
@@ -518,7 +575,8 @@ def _checkpoint_end(rid):
         mfp = os.path.join(cdir, "manifest.json")
         man = json.load(open(mfp, encoding="utf-8"))
         old = man.get("files") or {}
-        cur = _ckpt_scan()
+        cur, _sk = _ckpt_scan()     # cùng luật skip-root lúc begin —
+                                    # diff không báo `deleted` ma
         changed = sorted(p for p in cur if p in old
                          and cur[p] != (old[p]["size"], old[p]["mt"]))
         created = sorted(p for p in cur if p not in old)
@@ -533,9 +591,12 @@ def _checkpoint_end(rid):
             _ckpt_save_index(idx)
         n = len(changed) + len(created) + len(deleted)
         if n:
-            broadcast({"t": "checkpoint", "turn": rid, "n": n,
-                       "changed": changed[:50], "created": created[:50],
-                       "deleted": deleted[:50]})
+            ev = {"t": "checkpoint", "turn": rid, "n": n,
+                  "changed": changed[:50], "created": created[:50],
+                  "deleted": deleted[:50]}
+            if man.get("skipped_roots"):
+                ev["partial"] = True   # UI gắn nhãn "Hoàn tác (một phần)"
+            broadcast(ev)
     except Exception:
         pass          # diff hỏng → chỉ mất nút Hoàn tác, không chặn chat
 
@@ -964,18 +1025,22 @@ def _asq(s):
     script. Kẹp độ dài vì dialog nhỏ."""
     return '"' + str(s)[:400].replace('\\', '\\\\').replace('"', '\\"') + '"'
 
-def _pick_allow(opts):
+def _pick_allow(opts, fallback=True):
     """Ưu tiên allow_once — một cú bấm "Đồng ý" trên dialog không được
     trở thành quyền vĩnh viễn: não xếp ["allow_always","allow_once"] mà
     pick allow* đầu tiên thì học viên duyệt always trong khi nghĩ "lần
     này" (audit-3 M1). Không có once thì allow* bất kỳ, cuối cùng mới
-    opts[0] (giữ hành vi cũ). Bẫy: phải lọc allow* TRƯỚC rồi mới tìm
-    "once" — tìm "once" toàn cục thì não xếp reject_once lên đầu là pick
-    nhầm option TỪ CHỐI gửi cho não."""
+    opts[0] (giữ hành vi cũ; fallback=False → None — dùng khi pick nhầm
+    nút TỪ CHỐI là ngược ý học viên, ví dụ typed-yes). Bẫy: phải lọc
+    allow* TRƯỚC rồi mới tìm "once" — tìm "once" toàn cục thì não xếp
+    reject_once lên đầu là pick nhầm option TỪ CHỐI gửi cho não."""
     kind = lambda o: str(o.get("kind", "")).lower()
     allows = [o for o in opts if kind(o).startswith("allow")]
-    return (next((o for o in allows if "once" in kind(o)), None)
-            or (allows or opts or [{}])[0]).get("optionId")
+    pick = (next((o for o in allows if "once" in kind(o)), None)
+            or (allows or [None])[0])
+    if pick is not None:
+        return pick.get("optionId")
+    return ((opts or [{}])[0].get("optionId") if fallback else None)
 
 def _perm_candidates(tc, title):
     """Candidates lệnh cho org-rule/exec-allowlist — ưu tiên field LỆNH
@@ -3604,13 +3669,11 @@ class Handler(BaseHTTPRequestHandler):
                                "thoại trên màn hình máy bạn nhé — gõ chữ "
                                "không tính đâu"})
                     self._json({"ok": True}); return
-                # KHÔNG dùng _pick_allow: fallback opts[0] của nó có thể
-                # là option TỪ CHỐI — gõ "đồng ý" mà resolve sang reject
-                # là ngược ý học viên. Chỉ nhận option kind allow*.
-                pick = (next((o.get("optionId") for o in
-                              (rec.get("opts") or [])
-                              if str(o.get("kind", "")).lower()
-                              .startswith("allow")), None)
+                # _pick_allow với fallback=False: opts[0] có thể là
+                # option TỪ CHỐI — gõ "đồng ý" mà resolve sang reject là
+                # ngược ý học viên. Chỉ nhận option kind allow*, ưu tiên
+                # once (audit-7: gõ "đồng ý" cũng không được leo always).
+                pick = (_pick_allow(rec.get("opts") or [], fallback=False)
                         if kind == "perm" else "ok")
                 if ny in _TYPED_YES and pick is not None:
                     with store_lock:
@@ -4328,10 +4391,24 @@ class Handler(BaseHTTPRequestHandler):
                                   + ", ".join(refused)[:160]})
         disp = paths[0] if len(paths) == 1 \
             else f"{len(paths)} folder ({', '.join(paths)[:120]})"
+        extra = {"skipped": bad} if bad else {}
+        if access == "read-write":
+            # audit-7 ph-03: folder to → checkpoint bỏ root nguyên cụm →
+            # cảnh báo TRƯỚC khi bấm Đồng ý (probe đếm rẻ, dừng sớm khi
+            # vượt cap — không chặn grant).
+            big = [p for p in paths
+                   if (lambda st: st[0] > CKPT_ROOT_FILES
+                       or st[1] > CKPT_ROOT_BYTES)(_ckpt_probe(p))]
+            if big:
+                extra["warn"] = ("folder " +
+                                 ", ".join(os.path.basename(p) or p
+                                           for p in big[:3]) +
+                                 " lớn — Hoàn tác sẽ không cover hết "
+                                 "file trong đó")
         rid = gate_local(f"Thêm quyền {access} cho {disp}?", _apply)
         self._gate_resp(rid,
             "đã gửi thẻ xác nhận vào chat — bấm Đồng ý để có hiệu lực",
-            {"skipped": bad} if bad else None)
+            extra or None)
 
     def _h_remove_permission(self, data):
         p = _perm_path(str(data.get("path", "")).strip())

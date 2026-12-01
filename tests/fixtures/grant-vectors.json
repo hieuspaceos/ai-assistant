@@ -1,0 +1,15 @@
+[
+  {"tc": {"kind": "execute", "rawInput": {"cmd": "python3 a.py"}},
+   "expect": "execute|python3|"},
+  {"tc": {"kind": "edit", "rawInput": {}}, "expect": "edit||"},
+  {"tc": {}, "expect": "other||"},
+  {"tc": {"kind": "execute", "rawInput": {"command": "  git status "}},
+   "expect": "execute|git|"},
+  {"tc": {"kind": "write"}, "expect": "write||"},
+  {"tc": {"kind": "abcdefghijklmnopqrstuvwxyz0123456789abcdefghij",
+          "rawInput": {"cmd": "x"}},
+   "expect": "abcdefghijklmnopqrstuvwxyz0123456789abcd|x|"},
+  {"tc": {"kind": "execute",
+          "rawInput": {"cmd": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx a"}},
+   "expect": "execute|xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx|"}
+]
