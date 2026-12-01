@@ -49,12 +49,10 @@ Vá consent + guard trước khi mọi tính năng khác đặt lên nó.
 - [x] `trust-harness` **ph-04** — quyền 15 phút (task grants).
 - [~] **`261127-0026-phong-van-upgrade`** — buổi phỏng vấn theo D1–D8;
   prose, độc lập. Giữ tính trò chuyện khám phá (ràng buộc chủ).
-- [~] **`261130-0956-win-portable-python`** — bỏ exe PyInstaller,
-  ship Python embeddable đã-ký-PSF → né antivirus. ph-01..04 xong
-  phần chính: verify trên VM Win11 sạch pass (3 bridge lên, DEPS OK,
-  update áp); test bắt được + vá 4 bug PS 5.1 (.Method đầu dòng
-  parse-error, GetBytes static .NET7, `??` PS7, doctor cp1252).
-  Còn: VirusTotal scan + SmartScreen N=1 (chưa kết luận cert).
+- [x] **`261130-0956-win-portable-python`** — bỏ exe PyInstaller,
+  ship Python embeddable đã-ký-PSF → né antivirus. Xong: verify VM
+  Win11 sạch pass, vá 4 bug PS 5.1, VirusTotal 0/58, SmartScreen
+  0/1 (ghi nhận thêm khi phát hành rộng).
 - [~] **`261127-1500-silent-worker`** — spike 00 trước → go/no-go.
 - [ ] **`261120-1500-relay-mobile`** — điều khiển từ điện thoại;
   cần VPS + sửa bridge-token/chat.html.
