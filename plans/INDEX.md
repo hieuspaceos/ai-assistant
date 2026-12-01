@@ -64,8 +64,8 @@ Vá consent + guard trước khi mọi tính năng khác đặt lên nó.
 
 ## Quy tắc chạy (áp cho MỌI phase)
 
-1. Mọi endpoint/logic mới trong `chat-bridge.py` → quyết ngay "port
-   `chat-bridge.ps1` hay khai `PY_ONLY_OK`" — ghi trong phase.
+1. Endpoint/logic mới trong `chat-bridge.py` chỉ có một bản `.py` —
+   PowerShell parity đã nghỉ hưu (retire-ps1), không còn gì để port.
 2. Event-type mới đẩy lên UI → quyết ngay có lọc khỏi `replay_history`
    không — kẻo zombie-replay sau restart.
 3. Card `.perm` trong `chat.html` chỉ có MỘT render — các phase sửa
