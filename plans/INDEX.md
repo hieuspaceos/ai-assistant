@@ -9,7 +9,7 @@ Quy ước checkbox: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong ·
 `plans/_done/` (nếu _done đã xoá thì xoá luôn folder — git giữ lịch sử)
 và xoá dòng khỏi file này.
 
-Cập nhật: 01-12. Còn 12 plan (count = số dòng `- [` không-`[x]`).
+Cập nhật: 01-12. Còn 11 plan (count = số dòng `- [` không-`[x]`).
 
 ---
 
@@ -21,13 +21,6 @@ Vá consent + guard trước khi mọi tính năng khác đặt lên nó.
   injection qua nội dung, card hết hạn ngầm, thiếu nhật ký duyệt,
   `doctor.py` tự-chẩn-đoán. Thứ tự phase: **01 → 07 → 04 → 06 → 02 →
   05** (xong hết; ph-03 sang Đợt 2 — folder plan giữ lại vì vậy).
-- [~] **`261201-1103-audit7-fixes`** — vá audit-7: parity pick
-  `allow_once` cho `.ps1` (4 chỗ drift + latent typed-yes), test
-  tự-cô-lập (test-50 restore + `plan_status` default-arg), checkpoint
-  cap per-root chống chụp cả ổ, parity-test hành vi `.py↔.ps1`,
-  advisor/watchdog `.ps1`, vệ sinh root. Thứ tự phase: **01 → 02 →
-  03 → 04 → 05 → 06 → 07** (02 song song 01 được; 05/06 cần harness 04).
-
 ## Đợt 2 — Tính năng trên nền an toàn (thứ tự phụ thuộc)
 
 - [~] **`261127-1200-no-llm-macro`** — việc lặp chạy thẳng không tốn
