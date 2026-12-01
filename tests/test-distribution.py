@@ -352,6 +352,19 @@ try:
             if want_rc == 1:
                 check("portable" in rr.stdout,
                       "thiếu dep → báo cài lại zip, không tự vá bundle")
+        # python.exe tồn tại nhưng corrupt (không chạy được → OSError):
+        # phải đi nhánh báo cài lại zip, không traceback
+        ed3 = os.path.join(tmp, "ed-corrupt")
+        os.makedirs(os.path.join(ed3, "python"))
+        open(os.path.join(ed3, "requirements.txt"),
+             "w").write("openpyxl>=3.1.0,<4\n")
+        open(os.path.join(ed3, "python", "python.exe"),
+             "w").write("not a real exe")
+        rr = subprocess.run(
+            [sys.executable, os.path.join(TOOLS, "ensure-deps.py"), ed3],
+            capture_output=True, text=True, timeout=30)
+        check(rr.returncode == 1 and "portable" in rr.stdout,
+              "python.exe corrupt → exit 1 + báo cài lại zip")
 
     # ---------- pack ----------
     pack = {

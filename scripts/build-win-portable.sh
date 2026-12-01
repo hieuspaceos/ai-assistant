@@ -23,7 +23,7 @@ PY_URL="https://www.python.org/ftp/python/$PY_VER/$PY_ZIP"
 OUT="releases/$VER"
 mkdir -p "$OUT"
 STAGE="$(mktemp -d ./.portable-stage.XXXXXX)"
-trap 'rm -rf "$STAGE"' EXIT
+trap 'rm -rf "$STAGE" "${WHEELS:-}" "${DL:-}"' EXIT
 BUNDLE="$STAGE/troly"
 DL="$(mktemp -d)"
 
@@ -66,16 +66,19 @@ rm -f "$BUNDLE/workspace/bot.md"
 find "$BUNDLE" -name '__pycache__' -type d -exec rm -rf {} + 2>/dev/null || true
 find "$BUNDLE" -name '*.pyc' -delete -o -name '*.bak' -delete
 
-# --- 5. vendor deps vào bundle: TẢI WHEEL WINDOWS cp312 rồi bung ---
+# --- 5. vendor deps vào bundle: TẢI WHEEL WINDOWS đúng ABI rồi bung ---
 # pip install --target lấy wheel của OS ĐANG CHẠY — build trên macOS sẽ
 # kéo lxml .so darwin vào bundle → import docx chết trên Windows.
-# Phải download đúng platform/abi của embeddable (win_amd64 + cp312)
+# Phải download đúng platform/abi của embeddable (derive từ PY_VER —
+# đổi PY_VER thì wheel tự theo, không hardcode cp3XX lần hai).
 # rồi unzip từng wheel — wheel là zip chứa sẵn package + dist-info.
+PY_SHORT="$(echo "$PY_VER" | cut -d. -f1,2)"          # 3.12.7 → 3.12
 mkdir -p "$BUNDLE/python/Lib/site-packages"
 WHEELS="$(mktemp -d)"
 python3 -m pip download --quiet --disable-pip-version-check \
-    --platform win_amd64 --implementation cp --python-version 3.12 \
-    --abi cp312 --only-binary=:all: \
+    --platform win_amd64 --implementation cp \
+    --python-version "$PY_SHORT" --abi "cp$PY_MM" \
+    --only-binary=:all: \
     -d "$WHEELS" -r requirements.txt
 for w in "$WHEELS"/*.whl; do
     unzip -q -o "$w" -d "$BUNDLE/python/Lib/site-packages"

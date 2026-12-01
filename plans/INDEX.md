@@ -50,10 +50,11 @@ Vá consent + guard trước khi mọi tính năng khác đặt lên nó.
 - [~] **`261127-0026-phong-van-upgrade`** — buổi phỏng vấn theo D1–D8;
   prose, độc lập. Giữ tính trò chuyện khám phá (ràng buộc chủ).
 - [~] **`261130-0956-win-portable-python`** — bỏ exe PyInstaller,
-  ship Python embeddable đã-ký-PSF → né antivirus. ph-01..03 xong,
-  ph-02 vá bug vendor wheel lxml (darwin→win_amd64); còn gate
-  ph-04 verify trên Windows thật. Nên land trước khi no-llm-macro
-  01 ship rộng (tool-op resolve bundle python).
+  ship Python embeddable đã-ký-PSF → né antivirus. ph-01..03 xong
+  phần verify được trên macOS (ph-02 vá bug vendor wheel lxml
+  darwin→win_amd64); các mục còn lại đều là gate ph-04 Windows
+  thật. Nên land trước khi no-llm-macro 01 ship rộng (tool-op
+  resolve bundle python).
 - [~] **`261127-1500-silent-worker`** — spike 00 trước → go/no-go.
 - [ ] **`261120-1500-relay-mobile`** — điều khiển từ điện thoại;
   cần VPS + sửa bridge-token/chat.html.

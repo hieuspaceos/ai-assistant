@@ -43,9 +43,13 @@ def _imports_ok(py):
     pkgs = _req_pkgs()
     if not pkgs:
         return True
-    return subprocess.run(
-        [py, "-c", "import " + ", ".join(pkgs)],
-        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+    try:
+        return subprocess.run(
+            [py, "-c", "import " + ", ".join(pkgs)],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL).returncode == 0
+    except OSError:
+        return False
 
 
 def _ok():
