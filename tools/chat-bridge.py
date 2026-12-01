@@ -895,6 +895,10 @@ perm_pending = {}         # id -> {"options": set(optionId), "ts": epoch}
 # bridge = mất sạch; "Việc mới" (/api/new-task) = clear. Vùng giữa
 # giữa allow_once (bấm 20 lần/tác vụ) và allowlist (bền mãi).
 task_grants = {}          # grant_key -> expires_epoch
+_grant_lock = threading.Lock()  # ThreadingHTTPServer: get→del/clear/iterate
+                               # chen nhau giữa dispatch và handler thread.
+                               # Lock riêng (không store_lock) — _grant_hit
+                               # gọi từ dispatch path đã giữ lock khác.
 GRANT_TTL = 900
 try:
     GRANT_TTL = max(10, int(os.environ.get("TROLY_GRANT_TTL", "900")))
@@ -1061,12 +1065,13 @@ def _grant_hit(tc, title):
     kiểm folder vẫn chạy riêng ở enforcement point."""
     k = _grant_key(tc, title)
     now = time.time()
-    exp = task_grants.get(k)
-    if exp is None:
-        return None
-    if exp <= now:
-        del task_grants[k]
-        return None
+    with _grant_lock:
+        exp = task_grants.get(k)
+        if exp is None:
+            return None
+        if exp <= now:
+            task_grants.pop(k, None)
+            return None
     return k
 
 # Hộp thoại native hiện TỪNG CÁI — onboarding phát 4-5 card cùng lúc,
@@ -3766,15 +3771,17 @@ class Handler(BaseHTTPRequestHandler):
         # NHÌN THẤY mình đang cho phép gì (điểm khác then chốt với
         # allowlist vô hình). Trả key rút gọn + giây còn lại.
         now = time.time()
-        out = [{"key": k, "left": int(e - now)}
-               for k, e in task_grants.items() if e > now]
+        with _grant_lock:
+            out = [{"key": k, "left": int(e - now)}
+                   for k, e in list(task_grants.items()) if e > now]
         self._json({"ok": True, "grants": out})
 
     def _h_grants_revoke(self, data):
         # Nút "Thu hồi" — xoá hết grant ngay. OPEN_OK: thu hồi quyền
         # không thể làm hại; xấu nhất là card hỏi lại.
-        n = len(task_grants)
-        task_grants.clear()
+        with _grant_lock:
+            n = len(task_grants)
+            task_grants.clear()
         try:
             _audit_consent(0, "local", "thu hồi quyền tác vụ",
                            "button", None,
@@ -3808,8 +3815,9 @@ class Handler(BaseHTTPRequestHandler):
             if locked:
                 turn_gen[0] += 1
                 run_id[0] += 1
-                task_grants.clear()   # ph-04 — "tác vụ" kết thúc khi
-                                      # hội thoại kết thúc
+                with _grant_lock:
+                    task_grants.clear()   # ph-04 — "tác vụ" kết thúc
+                                          # khi hội thoại kết thúc
         if not locked:
             self._json({"err": "trợ lý đang xử lý câu trước"}, 409); return
         ok = False
@@ -3969,9 +3977,10 @@ class Handler(BaseHTTPRequestHandler):
                     str(o.get("kind", "")).lower() for o in opts0
                     if o.get("optionId") == pick), "")
                 if pick is not None and kind_pick.startswith("allow"):
-                    task_grants[rec.get("grant_key") or
-                                _grant_key({}, rec.get("title") or "")] \
-                        = time.time() + GRANT_TTL
+                    with _grant_lock:
+                        task_grants[rec.get("grant_key") or
+                                    _grant_key({}, rec.get("title") or "")] \
+                            = time.time() + GRANT_TTL
                     send_oid = pick
                     granted = True
                 else:
