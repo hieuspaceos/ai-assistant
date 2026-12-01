@@ -287,9 +287,13 @@ function Pick-AllowOption($opts, [switch]$NoFallback) {
         "$($_.kind)".ToLower().StartsWith("allow") })
     $once = $allows | Where-Object {
         "$($_.kind)".ToLower() -match "once" } | Select-Object -First 1
-    if ($once) { return [string]$once.optionId }
-    if ($allows.Count) { return [string]$allows[0].optionId }
-    if (-not $NoFallback -and $opts.Count) { return [string]$opts[0].optionId }
+    # Trả .optionId THÔ (không cast [string]): optionId thiếu → $null
+    # giống .get() .py → caller coi như không-pick; cast [string] biến
+    # nó thành "" — check `$null -eq $pick` trượt, gửi optionId rỗng
+    # lên não.
+    if ($once) { return $once.optionId }
+    if ($allows.Count) { return $allows[0].optionId }
+    if (-not $NoFallback -and $opts.Count) { return $opts[0].optionId }
     return $null
 }
 
@@ -1703,9 +1707,9 @@ function Get-CkptProbe($root) {
 function Get-CkptScan {
     # → @($files, $skipped_roots): root ngoài workspace\ vượt cap bị bỏ
     # NGUYÊN CỤM (đếm rẻ trước, không copy — parity _ckpt_scan .py).
-    # workspace\ (root đầu) không cap. Hai caller (Invoke-CkptBegin/End)
-    # dùng chung kết quả — diff cuối lượt không báo "deleted" ma từ
-    # root đã skip.
+    # workspace\ (root đầu) không cap. Chỉ Invoke-CkptBegin gọi —
+    # Invoke-CkptEnd quét theo skipped_roots của manifest (diff theo
+    # đúng quyết định lúc chụp, không áp cap hiện tại).
     $files = @{}; $skipped = @()
     $roots = @(Get-CkptScope)
     for ($i = 0; $i -lt $roots.Count; $i++) {
@@ -1855,8 +1859,26 @@ function Invoke-CkptEnd($rid) {
         if (-not $m -or -not $m.files) { return }
         $old = @{}
         foreach ($p in $m.files.PSObject.Properties) { $old[$p.Name] = $p.Value }
-        $sc = Get-CkptScan; $cur = $sc[0]   # cùng luật skip-root lúc
-                                          # begin — không báo deleted ma
+        # diff theo đúng quyết định lúc begin (parity .py): chỉ loại
+        # root nằm trong skipped_roots của manifest — KHÔNG áp cap lúc
+        # end: root skip rồi nhỏ lại báo "created" ma (undo move file
+        # thật vào trash), root phình to sau begin mà bỏ khỏi scan là
+        # báo "deleted" ma (undo đè bản cũ lên file mới).
+        $manSkip = @{}
+        foreach ($sr in @($m.skipped_roots)) {
+            # manifest chuẩn ghi dict {path,...}; path thuần (bản cũ/
+            # sửa tay) vẫn đọc được.
+            $rp = if ($sr -is [string]) { $sr } else { [string]$sr.path }
+            if ($rp) { $manSkip[$rp] = $true }
+        }
+        $cur = @{}
+        $roots = @(Get-CkptScope)
+        for ($i = 0; $i -lt $roots.Count; $i++) {
+            if ($i -gt 0 -and $manSkip.ContainsKey($roots[$i])) { continue }
+            foreach ($kv in (Get-CkptWalk $roots[$i]).GetEnumerator()) {
+                $cur[$kv.Key] = $kv.Value
+            }
+        }
         $changed = @(); $created = @(); $deleted = @()
         foreach ($kv in $cur.GetEnumerator()) {
             $p = $kv.Key
@@ -3750,8 +3772,15 @@ try {
                         # audit-7 ph-03: folder to → checkpoint bỏ root
                         # nguyên cụm → cảnh báo trước khi bấm Đồng ý
                         # (probe đếm rẻ, dừng sớm — không chặn grant).
+                        # Folder TRONG workspace bỏ qua — root 0 (MC_DIR)
+                        # luôn được chụp, không cap (parity .py).
+                        $ws = Resolve-RealPath ([IO.Path]::GetFullPath($McDir).TrimEnd('\','/').ToLower())
                         $big = @()
                         foreach ($p0 in $paths) {
+                            try {
+                                $rp = Resolve-RealPath ([IO.Path]::GetFullPath($p0).TrimEnd('\','/').ToLower())
+                            } catch { continue }
+                            if ($rp -eq $ws -or $rp.StartsWith($ws + '\')) { continue }
                             $st = Get-CkptProbe $p0
                             if ($st[0] -gt $script:CkptRootFiles -or $st[1] -gt $script:CkptRootBytes) {
                                 $nm = Split-Path $p0 -Leaf

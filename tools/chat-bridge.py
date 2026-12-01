@@ -434,9 +434,9 @@ def _ckpt_scan():
     """→ (files, skipped_roots): files = {abspath: (size, mtime_ns)};
     skipped_roots = [{path, why, est_files, est_bytes}] — root ngoài
     workspace/ vượt cap bị bỏ NGUYÊN CỤM (đếm rẻ trước, không copy).
-    workspace/ (root đầu) không cap. Hai caller (_checkpoint_begin/
-    _end) dùng chung kết quả — diff cuối lượt không báo `deleted` ma
-    từ root đã skip."""
+    workspace/ (root đầu) không cap. Chỉ _checkpoint_begin gọi —
+    _checkpoint_end quét theo skipped_roots của manifest (diff theo
+    đúng quyết định lúc chụp, không áp cap hiện tại)."""
     files, skipped = {}, []
     for i, root in enumerate(_ckpt_scope()):
         if i:
@@ -575,8 +575,20 @@ def _checkpoint_end(rid):
         mfp = os.path.join(cdir, "manifest.json")
         man = json.load(open(mfp, encoding="utf-8"))
         old = man.get("files") or {}
-        cur, _sk = _ckpt_scan()     # cùng luật skip-root lúc begin —
-                                    # diff không báo `deleted` ma
+        # diff theo đúng quyết định lúc begin: chỉ loại root nằm trong
+        # skipped_roots của manifest (không có bản chụp → không thể
+        # đổi/mất). KHÔNG áp cap lúc end — root bị skip rồi nhỏ lại báo
+        # "created" ma (undo move file thật vào trash), root phình to
+        # sau begin mà bỏ khỏi scan là báo "deleted" ma (undo đè bản
+        # cũ lên file mới). End chỉ stat không copy — quét root to chỉ
+        # tốn lstat, chấp nhận được.
+        man_skip = {s["path"] if isinstance(s, dict) else str(s)
+                    for s in (man.get("skipped_roots") or [])}
+        cur = {}
+        for i, root in enumerate(_ckpt_scope()):
+            if i and root in man_skip:
+                continue
+            cur.update(_ckpt_walk(root))
         changed = sorted(p for p in cur if p in old
                          and cur[p] != (old[p]["size"], old[p]["mt"]))
         created = sorted(p for p in cur if p not in old)
@@ -4395,10 +4407,17 @@ class Handler(BaseHTTPRequestHandler):
         if access == "read-write":
             # audit-7 ph-03: folder to → checkpoint bỏ root nguyên cụm →
             # cảnh báo TRƯỚC khi bấm Đồng ý (probe đếm rẻ, dừng sớm khi
-            # vượt cap — không chặn grant).
-            big = [p for p in paths
-                   if (lambda st: st[0] > CKPT_ROOT_FILES
-                       or st[1] > CKPT_ROOT_BYTES)(_ckpt_probe(p))]
+            # vượt cap — không chặn grant). Folder TRONG workspace bỏ
+            # qua — root 0 (MC_DIR) luôn được chụp, không cap.
+            ws = os.path.realpath(MC_DIR).lower()
+            big = []
+            for p in paths:
+                rp = os.path.realpath(p).lower()
+                if rp == ws or rp.startswith(ws + os.sep):
+                    continue
+                nf, nb = _ckpt_probe(p)
+                if nf > CKPT_ROOT_FILES or nb > CKPT_ROOT_BYTES:
+                    big.append(p)
             if big:
                 extra["warn"] = ("folder " +
                                  ", ".join(os.path.basename(p) or p
