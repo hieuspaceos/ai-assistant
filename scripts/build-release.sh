@@ -53,7 +53,7 @@ zip -qr "$ZIP" \
     .devin/skill-packs \
     AGENTS.md CLAUDE.md SETUP.md README.md requirements.txt \
     VERSION start.sh start.bat \
-    -x "*/__pycache__/*" "*.pyc" "tools/beacon.ps1.bak" \
+    -x "*/__pycache__/*" "*.pyc" \
     -x "collector.json" "collector-data/*"
 
 # --- 6. secret-scan nội dung zip (dùng chung với build-win-portable) ---

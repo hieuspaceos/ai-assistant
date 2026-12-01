@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """serve.py — static server nhỏ cho portal (macOS/Linux), chỉ localhost.
 
-Bản tương đương tools/serve.ps1 trên Windows. Phục vụ folder ai-assistant/
+Phục vụ folder ai-assistant/
 nhưng CHẶN dotfile/dot-folder ở mọi cấp (.devin, .git...) — secrets nằm
 trong .devin/, không được lộ ra web.
 
@@ -143,7 +143,6 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def send_head(self):
         # chống DNS rebinding: chỉ phục vụ Host loopback. Trang web lạ rebind
         # DNS về 127.0.0.1 thì Host header vẫn là domain của nó → 403.
-        # (Windows: serve.ps1 nhờ http.sys prefix đã chặn sẵn ở kernel.)
         h = (self.headers.get("Host") or "").strip()
         if h.startswith("[") and "]" in h:
             h = h[1:h.index("]")]              # [::1]:8080 → ::1
@@ -272,8 +271,8 @@ class BoundedServer(http.server.ThreadingHTTPServer):
 if __name__ == "__main__":
     servers = [BoundedServer((BIND, PORT), Handler)]
     # Win11 resolve "localhost" → ::1 trước: bind chỉ IPv4 thì ai gõ tay
-    # localhost:8080 có thể không tới được (serve.ps1 đăng ký cả 2 prefix
-    # http.sys). Bind thêm ::1 khi OS hỗ trợ IPv6.
+    # localhost:8080 có thể không tới được (bản ps1 cũ đăng ký cả 2
+    # prefix http.sys). Bind thêm ::1 khi OS hỗ trợ IPv6.
     if BIND == "127.0.0.1":
         class V6Server(BoundedServer):
             address_family = socket.AF_INET6

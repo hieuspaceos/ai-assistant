@@ -1767,7 +1767,7 @@ class Acp:
                 # setup-agent-user.ps1 tạo → spawn qua ctypes
                 # CreateProcessWithLogonW (agent_spawn). Không cred →
                 # degrade về Popen thường; lỗi spawn → warn + degrade
-                # (parity Start-BrainSandboxed ps1:995-997).
+                # (degrade giống bản ps1 đã nghỉ hưu).
                 try:
                     import agent_spawn
                     self.proc = agent_spawn.spawn_brain(
@@ -2117,8 +2117,8 @@ acp = None   # spawn_brain() gần cuối file gán instance thật (load_json
 # "hỏi mọi thứ" (mệt-card) và "tự quyết" (nguy hiểm). Process ACP riêng
 # với lifecycle riêng: chết/timeout → chỉ mất lớp soi, KHÔNG fail-open
 # hành động (card vẫn hiện cho học viên quyết).
-# PY_ONLY_OK: ps1 chưa quản process não thứ hai — card hiện bình thường,
-# thiếu lớp soi (safe-degrade đúng spec).
+# PY_ONLY_OK: không quản process não thứ hai được thì card hiện bình
+# thường, thiếu lớp soi (safe-degrade đúng spec).
 advisor_proc = None
 advisor_lock = threading.Lock()
 ADVISOR_VERDICTS = ("safe", "worth_asking", "block_suggestion")
@@ -3042,8 +3042,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def _g_doctor(self):
         # Chẩn đoán onboarding một màn hình — logic nằm trong
-        # tools/doctor.py (ps1 gọi file đó qua subprocess nên hai
-        # bridge trả cùng checklist). ?lang=en cho portal tiếng Anh.
+        # tools/doctor.py (bridge gọi qua import nên mọi entry trả
+        # cùng checklist). ?lang=en cho portal tiếng Anh.
         import doctor as _doc
         q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
         lang = (q.get("lang") or ["vi"])[0]
@@ -4125,7 +4125,7 @@ class Handler(BaseHTTPRequestHandler):
             if _brain_cmd_denied(cmd.lower()):
                 # .lower() bắt buộc: APFS/NTFS không phân biệt hoa-thường
                 # nên "Python3" which-resolve vẫn ra python3 — deny mà
-                # so nguyên xi là lọt (ps1 đã ToLower, load_brain cũng vậy)
+                # so nguyên xi là lọt (load_brain cũng ToLower)
                 self._json({"err": "lệnh này chạy code tuỳ ý — không dùng làm não được"}, 400); return
             term = str(data.get("terminal", cmd))
             if not re.fullmatch(r"[A-Za-z0-9_.-]+", term):
