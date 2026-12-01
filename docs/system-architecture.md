@@ -138,7 +138,13 @@ extension = cánh tay trên trình duyệt · serve.py = file tĩnh.
   bridge chụp snapshot vùng-ghi vào `workspace/.trash/checkpoints/
   <run_id>/` — hardlink file không đổi nên incremental rẻ; file >50MB
   và phần vượt 500MB/lượt bỏ khỏi snapshot (ghi `skipped`); giữ 20
-  checkpoint gần nhất + tổng ≤2GB. Nút "↩ Hoàn tác" trên chip →
+  checkpoint gần nhất + tổng ≤2GB. Folder RW NGOÀI `workspace/` vượt
+  cap per-root (5000 file / 200MB, `TROLY_CKPT_ROOT_*`) bị bỏ nguyên
+  cụm — manifest ghi `skipped_roots`, warn-event báo UI, chip Hoàn
+  tác hiện "(một phần)", grant RW folder to thì `/api/permissions`
+  cảnh báo trước trong response `warn`; diff cuối lượt đi theo
+  `skipped_roots` của manifest (không áp cap hiện tại — tránh
+  deleted/created ma). Nút "↩ Hoàn tác" trên chip →
   `/api/undo?turn=N`: file sửa/xoá trả bản cũ, file tạo-mới move vào
   `.trash/undo-<ts>/`; một turn chỉ undo một lần.
 - **Repeat-suggest** (no-llm-macro ph-02): `GET /api/repeat-suggest`

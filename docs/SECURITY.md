@@ -393,7 +393,13 @@ vẫn kẹp.
 - **Checkpoint + undo** (trust-harness ph-01): bridge tự chụp snapshot
   vùng-ghi đầu mỗi lượt vào `workspace/.trash/checkpoints/<run_id>/`
   (hardlink — file không đổi không tốn chỗ; >50MB/vượt 500MB một
-  lượt bỏ khỏi snapshot; giữ 20 + tổng ≤2GB). `/api/undo?turn=N`
+  lượt bỏ khỏi snapshot; giữ 20 + tổng ≤2GB). Root RW ngoài
+  `workspace/` vượt cap per-root (5000 file / 200MB) bị bỏ nguyên
+  cụm — chống copy cả folder cá nhân to vào `.trash` (privacy/disk)
+  và chống scan đồng bộ hàng chục giây trong `/api/prompt`; grant RW
+  folder to → response `warn`, checkpoint event `partial:true`, diff
+  cuối lượt theo `skipped_roots` của manifest (audit-7 ph-03).
+  `/api/undo?turn=N`
   trả file về bản trước lượt — ghi trực tiếp vùng-ghi nên chỉ chạy
   khi `prompt_lock` rảnh (lượt đang chạy → 409), một turn undo một
   lần (`used` flag — chặn trả đè file người sửa tay sau undo). File

@@ -70,7 +70,7 @@ Bản đồ file theo vai trò. Inventory thật: `git ls-files`.
 | `test-habit.py` | ph-05: `/api/habit/save` sanitize (không text), `/api/habit/fail`×3 → retired walkthrough+manifest |
 | `test-fs-op.py` | `/api/fs-op`: vùng ghi `perm_allows_write`, delete→.trash, tool whitelist + denylist argv |
 | `test-consent-chain.py` | harness-lessons ph-04: hash-chain `seq`+`prev` trong consents.jsonl, `audit_verify` tamper/truncate/legacy, head file, ps1 static parity |
-| `test-checkpoint.py` | trust-harness ph-01: checkpoint begin/end/diff, undo (sửa→bản cũ, tạo→.trash, xoá→trả lại, 2 lần→409, prune→404), hardlink incremental, prune 20, perf |
+| `test-checkpoint.py` | trust-harness ph-01: checkpoint begin/end/diff, undo (sửa→bản cũ, tạo→.trash, xoá→trả lại, 2 lần→409, prune→404), hardlink incremental, prune 20, perf, cap per-root (skipped_roots + warn + partial + không deleted/created ma) |
 | `test-task-grant.py` | trust-harness ph-04: task grant memory-only — card→grant→auto-pass cùng pattern, pattern khác vẫn hỏi, revoke→hỏi lại, new-task→mất, TTL hết, deny vẫn chặn, `exec-allowlist.json` không bị đụng |
 | `test-repeat-suggest.py` | no-llm-macro ph-02: `_repeat_key` normalize, đếm ≥3, lọc dismissed/skill/tao-cong-cu, `wf_run` kind workflow, ts 30d, top3, dismiss persist |
 | `test-plan-status.py` | harness-lessons ph-02: `plans/status.json` parse + enum + folder tồn tại, `--check` bắt lệch INDEX trên bản copy |
@@ -184,7 +184,7 @@ prompt-optional + wait-run lặp gánh lượt hỏi lẻ giữa run.
 | `tool-XX-<slug>/` | Một công cụ: walkthrough.json + guide.md — công cụ sinh trước đợt rework có thể kèm slides.html/video.mp4/exercise.md |
 | `standing.json` | Standing rules "đừng hỏi lần sau" `[{site, action, cap, note, bind, created, use_count}]` — auto-pass khớp đủ bind+cap, chỉ `source=="user"` |
 | `.turn-state.json` | `{state: running|done, run_id, ts}` — lượt cuối còn running khi bridge chết → restart báo `interrupted` |
-| `.trash/` | Đích của mọi thao tác "xoá" (lesson qua `/api/delete-lesson`, fs-op `delete`) — hoàn tác được. `checkpoints/<turn>/` = snapshot vùng-ghi đầu lượt (hardlink file không đổi, giữ 20 gần nhất, cap 2GB) cho nút Hoàn tác; `undo-<ts>/` = file tạo-mới bị hoàn tác |
+| `.trash/` | Đích của mọi thao tác "xoá" (lesson qua `/api/delete-lesson`, fs-op `delete`) — hoàn tác được. `checkpoints/<turn>/` = snapshot vùng-ghi đầu lượt (hardlink file không đổi, giữ 20 gần nhất, cap 2GB; root RW ngoài workspace/ >5000 file/200MB bỏ nguyên cụm — `skipped_roots` trong manifest, diff cuối lượt theo manifest chứ không áp cap hiện tại) cho nút Hoàn tác; `undo-<ts>/` = file tạo-mới bị hoàn tác |
 | `tasks/<slug>/` | Sổ việc kéo-dài nhiều session (convention AGENTS.md mục 7): `task.json` `[{step,done}]` chỉ-tick-sau-verify + `progress.txt` + `run.md` (cách resume); xong → `tasks/_done/` |
 | `clone-work/<site>/` | Số liệu đo mỗi site clone: ref-dom, ref-styles, ref-css/, ref-assets, ref-shot-*, ref-states.md, tokens.md |
 | `trang-*.html` | File clone thành phẩm (mở trong clone-view hoặc trực tiếp) |
@@ -259,4 +259,8 @@ ritual đọc-sổ đầu session).
   test-task-source, test-org-rules, test-trust-tier, test-habit,
   test-fs-op, test-permissions-schema, test-skill-lint, test-moweb-loop,
   test-consent-chain, test-plan-status; trust-harness: test-checkpoint,
-  test-task-grant; no-llm-macro: test-repeat-suggest.
+  test-task-grant; no-llm-macro: test-repeat-suggest;
+  parity hành vi: test-ps1-behavior (pwsh-gated — extract function
+  .ps1 chạy pick/grant-vectors + watchdog tự-tỉnh não giả treo,
+  fixtures/ pick/grant-vectors.json + fakebrain-sleep.ps1, CI Windows
+  chạy thật).

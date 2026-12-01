@@ -67,7 +67,9 @@ query string (Cloudflare caches by URL).
    snapshots writable folders into `workspace/.trash/checkpoints/`
    before the brain runs, so one click restores files the turn
    changed (file >50MB and past 500MB/turn aren't snapshotted; the
-   20 most recent checkpoints are kept).
+   20 most recent checkpoints are kept; a read-write folder outside
+   `workspace/` over 5000 files/200MB is skipped whole — the chip
+   shows "(một phần)" and the grant flow warns up front).
 5. The agent asks: which tools do you use? What repetitive work eats
    your time? → drafts a plan → the learner approves it.
 6. For each pain point it packages a **tool**: a new skill
