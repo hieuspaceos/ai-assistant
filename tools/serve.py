@@ -7,7 +7,7 @@ trong .devin/, không được lộ ra web.
 
   python3 tools/serve.py [port] [root]
 """
-import http.server, os, sys, threading, urllib.parse
+import http.server, os, socket, sys, threading, urllib.parse
 
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8080
 ROOT = os.path.realpath(sys.argv[2] if len(sys.argv) > 2 else "..")
@@ -270,6 +270,18 @@ class BoundedServer(http.server.ThreadingHTTPServer):
             self._slots.release()
 
 if __name__ == "__main__":
-    with BoundedServer((BIND, PORT), Handler) as srv:
-        print(f"portal: http://localhost:{PORT}/web/  (root={ROOT})")
-        srv.serve_forever()
+    servers = [BoundedServer((BIND, PORT), Handler)]
+    # Win11 resolve "localhost" → ::1 trước: bind chỉ IPv4 thì ai gõ tay
+    # localhost:8080 có thể không tới được (serve.ps1 đăng ký cả 2 prefix
+    # http.sys). Bind thêm ::1 khi OS hỗ trợ IPv6.
+    if BIND == "127.0.0.1":
+        class V6Server(BoundedServer):
+            address_family = socket.AF_INET6
+        try:
+            servers.append(V6Server(("::1", PORT), Handler))
+        except OSError:
+            pass
+    for extra in servers[1:]:
+        threading.Thread(target=extra.serve_forever, daemon=True).start()
+    print(f"portal: http://localhost:{PORT}/web/  (root={ROOT})")
+    servers[0].serve_forever()

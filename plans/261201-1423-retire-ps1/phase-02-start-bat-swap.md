@@ -67,6 +67,14 @@ cho FolderBrowserDialog trong `chat-bridge.py:3138` (folder-picker OS).
 
 ## Test
 
+- **GATE PASS 01-12 (VM win11-test):** `vmgate2.ps1` boot
+  `start.bat` thật trên bản portable — bridge :7682 OK
+  (`chat-bridge.py` qua `pythonw`), portal mở qua CẢ
+  `127.0.0.1:8080` lẫn `localhost:8080` (serve.py đã bind thêm
+  `::1`), não `fakebrain.exe` chạy dưới `troly-agent` (sandbox
+  ctypes ph-01 vẫn giữ), 0 process `powershell -File tools\*.ps1`
+  parity. Lưu ý phát hiện: listener `HttpListener` (ps1) hiện
+  `OwningProcess=4` — kill theo port không chết được ps1 bridge.
 - Unit trên macOS: `python3 tools/read-brain.py` với brain.json thật
   + brain chứa `cmd` độc (`devin&calc`) → output/deny giống bản ps1.
 - **GATE (bắt buộc trước ph-03):** build zip portable, `start.bat`
