@@ -19,8 +19,9 @@ chat/terminal.
 SEO, design. Dùng Google Sheets, WordPress, Canva, CapCut hằng ngày nhưng
 chưa mở terminal bao giờ.
 
-**Nền tảng:** Windows là chính (`start.bat`, `tools/*.ps1`); macOS/Linux
-chạy bằng `start.sh` + `tools/*.py`.
+**Nền tảng:** Windows là chính (`start.bat` + Python bundled trong
+portable zip — `tools/*.py` duy nhất, ps1 chỉ còn chỗ bắt buộc);
+macOS/Linux chạy bằng `start.sh` + `tools/*.py`.
 
 **Ngôn ngữ:** tiếng Việt + English — onboarding hỏi lần đầu, ghi vào
 `workspace/config.json` → `language`. Skill đang dùng được cài từ

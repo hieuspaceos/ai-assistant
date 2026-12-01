@@ -225,6 +225,7 @@ ai-assistant/
 ├── tools/gom-file.py / nen-anh.py  # atomic helpers for workflow macros (/gom-file, /nen-anh via fs-op tool)
 ├── tools/render-video.py + scene-player.html + tts-vieneu.py  # dormant media pipeline (kept for later — the default tool flow doesn't use it)
 ├── scripts/build-win-portable.sh   # Windows portable zip: PSF-signed Python embeddable (pinned sha256) + vendored deps — runs on macOS, no Windows box needed
+├── scripts/vmgate*.ps1            # dev tool: retire-ps1 gates on a Win11 VM (sandbox spawn + full start.bat boot)
 ├── scripts/secret-scan.py          # shared secret-scan gate for release zips (build-release.sh + build-win-portable.sh)
 ├── tests/test-*.py            # stdlib smoke tests: bridge endpoints, fleet lifecycle, worker 2-tier, packs sync, walkthrough schema, consent stack (standing/advisor/task-source/typed-yes/hash-chain/task-grants), org rules, trust tiers, habit, fs-op, checkpoint/undo, repeat-suggest, plan-status
 ├── worker/                    # port of collector.py → Cloudflare Workers + D1 + R2 (hosted tier, /fleet/)

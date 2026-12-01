@@ -94,6 +94,7 @@ Bản đồ file theo vai trò. Inventory thật: `git ls-files`.
 | `make-license.py` | Vendor: cấp license.json ký HMAC theo org/seats/expiry |
 | `sync-fork.sh` | Hút phần IMA-only từ `../ima-assistant` → `packs/ima/pack.json` (skill diff, config, workflows, rules) |
 | `clone-compare.py` | So clone vs nguồn: `harvest`/`styles`/`shot` — pha 4 của /clone-trang |
+| `vmgate.ps1` / `vmgate2.ps1` | Dev tool: chạy gate retire-ps1 trên VM Win11 — vmgate = sandbox ctypes (`pong:troly-agent`), vmgate2 = boot full `start.bat` qua `%PY%`; kéo code qua http server trên host |
 
 ## worker/ + collector-web/ — fleet hosted tier
 
@@ -249,11 +250,13 @@ ritual đọc-sổ đầu session).
 - `deploy/` — install.ps1/sh, DEPLOY.md, force-install.md, CHECKLIST.md,
   vendor-infra.md. `site/` — landing + privacy (Chrome Store).
 - Docs: docs/fleet.md, docs/distribution.md, docs/SECURITY.md,
-  docs/case-study-ima.md (skeleton), docs/troubleshooting-runbook.md.
+  docs/case-study-ima.md (skeleton), docs/troubleshooting-runbook.md,
+  docs/sketches/ (storyboard thiết kế sản phẩm — HTML + .md).
 - Test (`tests/`): test-fleet, test-worker, test-distribution,
   test-content-guard, test-packs, test-gates, test-bridges,
   test-walkthrough, test-agent-spawn.py
-  (+ test-fakebrain.cs build cho CI Windows); consent stack:
+  (+ test-fakebrain.cs build cho CI Windows; fakebrain.py = não giả
+  python cho vmgate.ps1 trên VM); consent stack:
   test-consent-flow, test-approval-bind, test-standing, test-advisor,
   test-task-source, test-org-rules, test-trust-tier, test-habit,
   test-fs-op, test-permissions-schema, test-skill-lint, test-moweb-loop,
