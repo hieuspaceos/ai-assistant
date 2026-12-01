@@ -9,7 +9,7 @@ Quy ước checkbox: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong ·
 `plans/_done/` (nếu _done đã xoá thì xoá luôn folder — git giữ lịch sử)
 và xoá dòng khỏi file này.
 
-Cập nhật: 01-12. Còn 10 plan (count = số dòng `- [` không-`[x]`).
+Cập nhật: 01-12. Còn 11 plan (count = số dòng `- [` không-`[x]`).
 
 ---
 
@@ -47,6 +47,9 @@ Vá consent + guard trước khi mọi tính năng khác đặt lên nó.
   **ph-01 agent-window** trong extension.
 - [ ] **`261120-1500-relay-mobile`** — điều khiển từ điện thoại;
   cần VPS + sửa bridge-token/chat.html.
+- [ ] **`261201-1627-win-firstclass`** — portable cảm giác app thật:
+  shortcut + autostart HKCU + icon khay (tray.py ctypes) + mục gỡ
+  cài. 4 phase, GATE VM Win11.
 - [~] **`261120-1905-keep-moat` ph-02/03** — skill bank hai chiều +
   registry (sau consent-learns 04 để gán `origin`).
 
