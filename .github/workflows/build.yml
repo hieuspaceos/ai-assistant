@@ -66,6 +66,8 @@ jobs:
           icacls C:\Windows\Temp\fakebrain-bin /grant "troly-agent:(OI)(CI)RX" /Q | Out-Null
       - name: sandbox smoke test
         run: python tests/test-agent-spawn.py
+      - name: windows integration unit test
+        run: python tests/test-win-integrate.py
 
   # Zip Windows portable (python.org embeddable PSF-signed + deps
   # vendor) — né SmartScreen/AV so với exe PyInstaller; build trên

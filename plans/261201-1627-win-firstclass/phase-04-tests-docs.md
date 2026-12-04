@@ -1,7 +1,7 @@
 ---
 phase: 04
 title: "Test + CI + docs cho lớp integration Windows"
-status: pending
+status: in_progress
 gate: "CI xanh (unit tests) + vmgate3.ps1 chạy trên VM verify cả chuỗi shortcut/autostart/tray/uninstall"
 ---
 

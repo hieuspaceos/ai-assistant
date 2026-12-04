@@ -1,7 +1,7 @@
 ---
 title: "Windows first-class — bản portable cảm giác như phần mềm thật: shortcut, tự khởi động, icon khay hệ thống, mục gỡ cài"
 description: "Bản win-portable hiện chỉ là zip + start.bat: không shortcut (học viên phải nhớ folder), không tự khởi động (tắt máy = mất trợ lý), không icon khay (không thấy đang chạy, không tắt được), không mục Add/Remove Programs. Mục tiêu: giữ nguyên mô hình portable (unzip → chạy, không installer) nhưng bù 4 mảnh để trải nghiệm giống app cài đặt — và mọi thứ phải revert được sạch khi gỡ. Tray icon dùng ctypes Shell_NotifyIconW thuần (không thêm dependency, khớp tinh thần agent_spawn.py)."
-status: pending
+status: in_progress
 priority: P2
 effort: L
 branch: main
@@ -10,6 +10,14 @@ created: 2026-12-01
 ---
 
 # Windows first-class — portable nhưng cảm giác app thật
+
+## Trạng thái 2026-12-04
+
+Code các phase 01–04 đã viết xong và unit test chạy pass trên máy dev.
+Gate VM Win11 **chưa hoàn tất**: installer tự động đã boot và cài tới
+lần reboot đầu, nhưng việc đổi boot order/chạy tiếp bị dừng theo yêu cầu
+owner. Chưa tick xong các phase vì gate shortcut/autostart/tray/uninstall
+trên Windows thật chưa có kết quả PASS.
 
 ## Bối cảnh
 

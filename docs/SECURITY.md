@@ -66,6 +66,14 @@ không có token (đã chặn Origin trước đó, token là lớp thứ hai).
    loopback; relay sẽ dùng cơ chế riêng (pairing code).
 4. **Cookie thay header** — bỏ: cookie theo port, `:8080` không phủ
    `:7682`/`:7684`, không giải quyết được cross-port.
+5. **Windows integration ở HKCU/Startup folder, không service/admin** —
+   shortcut, autostart và mục gỡ cài đều nằm trong quyền user đang dùng
+   (không HKLM, không scheduled task, không service) nên không mở thêm
+   bề mặt leo quyền. Autostart mặc định bật nhưng user tắt được trong
+   portal (`workspace/config.json` là source of truth; ensure không tự
+   bật lại). Tray chỉ là process user-level và không endpoint mới. Gỡ
+   cài mặc định giữ `workspace/`+`.devin/` — dữ liệu học viên sống hơn
+   app; full-delete cần xác nhận rõ.
 
 ## Chat history
 

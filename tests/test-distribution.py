@@ -321,7 +321,8 @@ try:
           "start.bat resolve bundle python\\python.exe")
     check("Lib\\site-packages" in bat and "%PATH%" in bat,
           "start.bat prepend PATH bundle site-packages")
-    check("py -3" in bat, "start.bat fallback python hệ thống (dev)")
+    check("py -3" not in bat and "Ban portable bat buoc" in bat,
+          "start.bat không còn fallback python hệ thống — bundle bắt buộc")
     check("apply-update.py" in bat, "start.bat gọi apply-update")
     check("update.py" in bat and "--check" in bat,
           "start.bat móc update --check nền")
@@ -350,8 +351,8 @@ try:
         # trên PS 5.1 (VM bắt được ở ConvertTo-YesFold). Ngắt sau `(` thay.
         check(not _re.search(r"(?m)^\s*\.[A-Za-z_]", code),
               f"{os.path.basename(fp)} không `.Method(` đầu dòng")
-    check("RandomNumberGenerator]::Create" in bat,
-          "start.bat token-gen qua Create() (PS5.1 ok)")
+    check("secrets.token_hex" in bat,
+          "start.bat token-gen qua Python secrets (CSPRNG)")
 
     # ---------- ensure-deps nhánh bundle (fake python.exe POSIX) ----------
     if sys.platform != "win32":

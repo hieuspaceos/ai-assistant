@@ -78,6 +78,12 @@ rem Pattern "ap giua hai lan boot": file code chua bi process con khoa.
 rem Portable chay in-place (DATA==SRC) nen khong the nho launcher.
 %PY% "%~dp0tools\apply-update.py" "%~dp0."
 
+rem --- Tich hop Windows: shortcut Start Menu/Desktop/Startup + muc Go cai.
+rem Chay SAU apply-update de dung code moi nhat; idempotent, loi chi canh bao
+rem chu khong lam chet boot. Neu user tat autostart trong Cai dat thi
+rem win_integrate ton trong config va khong tao lai Startup shortcut.
+%PY% "%~dp0tools\win_integrate.py" ensure >> ".devin\win-integrate.log" 2>&1
+
 rem --- Terminal trong portal la TUY CHON (Cai dat - Hien che do Terminal),
 rem mac dinh TAT — doc workspace\config.json giong launcher.py:terminal_enabled().
 rem Parse qua %PY% (config do hoc vien sua trong portal) thay vi for /f
@@ -106,6 +112,9 @@ if /i "%TERM_ON%"=="True" (
 rem --- Cau noi cho extension "Tro Ly AI" trong trinh duyet (cong 7684) ---
 rem Cho phep tro ly thao tac tren trang web hoc vien dang mo (Zalo, Outlook...).
 start "Tro ly AI browser - dung dong cua so nay" /min %PYW% "%~dp0tools\ext-bridge.py" 7684 "%~dp0."
+
+rem --- Icon khay he thong: pythonw, khong console; loi tray khong anh huong bridge.
+start "" %PYW% "%~dp0tools\tray.py"
 
 rem --- Beacon (chi khi may thuoc fleet cty): day snapshot len collector ---
 if exist .devin\fleet.json (

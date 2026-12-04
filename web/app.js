@@ -56,6 +56,7 @@ const I18N = {
     adminLink: 'Dành cho quản trị viên (IT) →',
     advancedTitle: 'Nâng cao',
     termToggle: 'Hiện chế độ Terminal (màn hình lệnh — chỉ khi bạn biết mình đang làm gì)',
+    autostartToggle: 'Mở Trợ Lý AI cùng Windows',
     langTitle: 'Ngôn ngữ',
     doctorBtn: 'Kiểm tra hệ thống',
     doctorRunning: 'Đang kiểm tra…',
@@ -179,6 +180,7 @@ const I18N = {
     adminLink: 'For IT administrators →',
     advancedTitle: 'Advanced',
     termToggle: 'Show Terminal mode (command screen — only if you know what you\'re doing)',
+    autostartToggle: 'Open Trợ Lý AI with Windows',
     langTitle: 'Language',
     doctorBtn: 'Check system',
     doctorRunning: 'Checking…',
@@ -1117,6 +1119,10 @@ renderGrants();
 
 /* ---- Cài đặt: kết nối app + folder được phép — gom vào nút ⚙ cuối sidebar ---- */
 const settingsOverlay = $('#settings-overlay');
+if (!/Win/i.test(navigator.platform || '')) {
+  const ar = $('#autostart-row');
+  if (ar) ar.hidden = true;
+}
 
 $('#settings-btn').onclick = async () => {
   renderStanding();
@@ -1127,6 +1133,7 @@ $('#settings-btn').onclick = async () => {
   bfetch(BRIDGE_URL + '/api/config').then(r => r.json())
     .then(d => {
       terminalOn = !!d.terminal; $('#term-toggle').checked = terminalOn;
+      $('#autostart-toggle').checked = d.autostart !== false;
       $('#lang-sel').value = (d.language === 'en') ? 'en' : 'vi';
     })
     .catch(() => { $('#term-toggle').checked = terminalOn; });
@@ -1176,6 +1183,11 @@ $('#settings-btn').onclick = async () => {
     applyTerminalUI();
     await bfetch(BRIDGE_URL + '/api/config', {
       method: 'POST', body: JSON.stringify({ terminal: terminalOn })
+    }).catch(() => {});
+  };
+  $('#autostart-toggle').onchange = async (e) => {
+    await bfetch(BRIDGE_URL + '/api/config', {
+      method: 'POST', body: JSON.stringify({ autostart: e.target.checked })
     }).catch(() => {});
   };
   const apps = await renderApps();

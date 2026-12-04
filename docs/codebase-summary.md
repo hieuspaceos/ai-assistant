@@ -9,7 +9,7 @@ Bản đồ file theo vai trò. Inventory thật: `git ls-files`.
 | `AGENTS.md` | Persona "giáo viên ELI10" + quy tắc an toàn — áp cho mọi session agent |
 | `README.md` | Giới thiệu + cấu trúc folder |
 | `SETUP.md` | Hướng dẫn cài cho học viên (Windows Terminal, Devin CLI, ttyd) |
-| `start.bat` / `start.sh` | Launcher: serve :8080 + chat-bridge :7682 + ext-bridge :7684 + ttyd :7681 (chỉ khi `config.terminal` — mặc định TẮT, tiết RAM) + mở browser. `start.bat` (portable lane) chạy `apply-update.py` áp staged update TRƯỚC khi mở bridge + `update.py --check` nền sau |
+| `start.bat` / `start.sh` | Launcher: serve :8080 + chat-bridge :7682 + ext-bridge :7684 + ttyd :7681 (chỉ khi `config.terminal` — mặc định TẮT, tiết RAM) + mở browser. `start.bat` (portable lane) chạy `apply-update.py` áp staged update TRƯỚC khi mở bridge, `win_integrate.py ensure` (shortcut/autostart/uninstall entry), spawn `tray.py`, rồi `update.py --check` nền sau |
 | `brain.json` | "Não" agent đang dùng — `{id,label,cmd,args,terminal}`; mặc định devin, đổi trong onboarding/panel Cài đặt hoặc `POST /api/brain`. Field phụ `advisor {cmd,args,timeout}` (tuỳ chọn, ph-03) = não rẻ soi action gated trước card — giữ nguyên khi đổi não chính |
 
 ## tools/ — các bridge và tiện ích (chỉ runtime — ship vào bản cài)
@@ -27,6 +27,9 @@ Bản đồ file theo vai trò. Inventory thật: `git ls-files`.
 | `setup-agent-user.ps1` | Windows sandbox (admin một lần): tạo user hạn chế `troly-agent`, ACL icacls tương đương Seatbelt, credential DPAPI → `.devin/agent-user.cred`; `chat-bridge.py` spawn não cross-user qua `CreateProcessWithLogonW` (`agent_spawn.py` + Job Object) — verify trên CI `test-windows` |
 | `launcher.py` | Supervisor của bản đóng gói (`troly`) — tự dựng `~/TroLyAI`, spawn 4 process; copy code theo `CODE_DIRS`/`CODE_FILES` (tests/ + scripts/ KHÔNG ship — bản cài nhẹ hơn ~150KB) |
 | `apply-update.py` | Áp staged update cho lane in-place (portable start.bat, DATA==SRC — launcher.apply_pending early-return ở đó); `start.bat` gọi TRƯỚC khi mở bridge + `update.py --check` nền SAU; `--rollback` dựng `backup-code-*`; `python/` nằm ngoài whitelist → interpreter không bị đè |
+| `win_integrate.py` | Windows first-class: tạo shortcut Start Menu/Desktop/Startup bằng WScript.Shell COM (một PowerShell setup-time, chỉ khi thiếu/app đổi chỗ), entry HKCU `Uninstall\TroLyAI`, toggle `autostart` theo `workspace/config.json` qua `/api/config`, helper kill process app theo cmdline cho tray/uninstall |
+| `tray.py` | Icon khay Windows bằng ctypes `Shell_NotifyIconW` + hidden window (không pystray/Pillow); mutex single-instance; menu Mở portal đúng token / Khởi động lại / Thoát — Thoát giết bridge trước để Job kéo não xuống, rồi pythonw/ttyd còn lại; luôn `NIM_DELETE` trước khi thoát |
+| `uninstall.py` | Gỡ portable: kill process theo cmdline chứa app dir → xoá shortcut + HKCU Uninstall → spawn `cmd` detached delayed-delete rồi `os._exit` để nhả lock `python.exe`; mặc định keep-data xoá từng item trừ `workspace/`+`.devin/`, full chỉ khi xác nhận rõ |
 | `chat-terminal.py` | Chạy ttyd theme sáng font lớn (Windows), qua term-gate.ps1 |
 | `ext-bridge.py` | HTTP `/api/browser` ↔ WS extension — lái trình duyệt thật; WS auth trước handshake, cap 64MB; **loop-gate**: đếm action lặp y-hệt (per tab+action+bind) → `loop_detected` sau ngưỡng; action mang `bind` re-check trước khi chạy (lệch card → `warn` `bind_mismatch` + trả lỗi); emit-event qua `/api/emit-event` với `source:"beacon"` |
 | `install-brain.py` | Cài não một nút cho preset `auto:true`: Gemini = portable Node pin-sha256 vào `DATA/node` + `npm i -g` (không cần admin), Devin = installer chính thức; gọi qua `POST /api/install-brain`, tiến trình poll bằng GET cùng path |
@@ -77,6 +80,7 @@ Bản đồ file theo vai trò. Inventory thật: `git ls-files`.
 | `test-skill-lint.py` | `tools/skill_lint.py` — lint SKILL.md (strict mới / advisory shipped) |
 | `test-moweb-loop.py` | ext-bridge loop-gate: action lặp → `loop_detected`, bind mismatch → lỗi |
 | `test-agent-spawn.py` | Smoke test S4 (Windows, cần admin): `agent_spawn.spawn` ctypes → cross-user `troly-agent` → verify deny-read/write ACL + stdio + Job kill + sai pass + e2e bridge → `pong:troly-agent` |
+| `test-win-integrate.py` | Unit win-firstclass chạy cả non-Windows: path shortcut, PowerShell EncodedCommand, `autostart:false` chặn Startup lnk, ensure idempotent trên mock fs, uninstall `--dry-run` keep-data, tray portal URL — không đụng registry/fs thật |
 | `test-fakebrain.cs` | Não ACP giả cho CI S4 (build thành fakebrain.exe): trả initialize/session/new + echo `pong:<user>` — chứng minh não chạy dưới troly-agent thật |
 | `fixtures/` | Não/ACP giả dùng chung cho live tests (standing/advisor/task-source) |
 
@@ -94,7 +98,7 @@ Bản đồ file theo vai trò. Inventory thật: `git ls-files`.
 | `make-license.py` | Vendor: cấp license.json ký HMAC theo org/seats/expiry |
 | `sync-fork.sh` | Hút phần IMA-only từ `../ima-assistant` → `packs/ima/pack.json` (skill diff, config, workflows, rules) |
 | `clone-compare.py` | So clone vs nguồn: `harvest`/`styles`/`shot` — pha 4 của /clone-trang |
-| `vmgate.ps1` / `vmgate2.ps1` | Dev tool: chạy gate retire-ps1 trên VM Win11 — vmgate = sandbox ctypes (`pong:troly-agent`), vmgate2 = boot full `start.bat` qua `%PY%`; kéo code qua http server trên host |
+| `vmgate.ps1` / `vmgate2.ps1` / `vmgate3.ps1` | Dev tool: chạy gate trên VM Win11 — vmgate = sandbox ctypes (`pong:troly-agent`), vmgate2 = boot full `start.bat` qua `%PY%`, vmgate3 = win-firstclass (shortcut/autostart/tray/uninstall); kéo code qua http server trên host |
 
 ## worker/ + collector-web/ — fleet hosted tier
 

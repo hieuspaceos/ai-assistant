@@ -47,9 +47,9 @@ Vá consent + guard trước khi mọi tính năng khác đặt lên nó.
   **ph-01 agent-window** trong extension.
 - [ ] **`261120-1500-relay-mobile`** — điều khiển từ điện thoại;
   cần VPS + sửa bridge-token/chat.html.
-- [ ] **`261201-1627-win-firstclass`** — portable cảm giác app thật:
+- [~] **`261201-1627-win-firstclass`** — portable cảm giác app thật:
   shortcut + autostart HKCU + icon khay (tray.py ctypes) + mục gỡ
-  cài. 4 phase, GATE VM Win11.
+  cài. Code + unit tests xong; **GATE VM Win11 chưa hoàn tất**.
 - [~] **`261120-1905-keep-moat` ph-02/03** — skill bank hai chiều +
   registry (sau consent-learns 04 để gán `origin`).
 

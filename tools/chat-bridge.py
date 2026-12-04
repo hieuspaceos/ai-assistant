@@ -34,6 +34,7 @@ from path_guard import (path_sensitive, rw_grant_ok,  # noqa: E402
                         resolve_special_path, load_perm_entries,
                         perm_denied, perm_allows_write)
 from cmd_deny import brain_cmd_denied as _brain_cmd_denied   # noqa: E402
+import win_integrate                                          # noqa: E402
 
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 7682
 CWD = sys.argv[2] if len(sys.argv) > 2 else "."
@@ -3477,12 +3478,15 @@ class Handler(BaseHTTPRequestHandler):
 
     def _h_config(self, data):
         """Cài đặt nhỏ do user lật trong portal — whitelist key
-        `terminal` (bật/tắt tab Terminal) + `language` (vi/en).
+        `terminal` (bật/tắt tab Terminal) + `language` (vi/en) +
+        `autostart` (Windows portable mở cùng Windows qua Startup .lnk).
         terminal:true → spawn ttyd ngay (khỏi restart); false → giết
         process theo pidfile/port."""
         patch = {}
         if "terminal" in data:
             patch["terminal"] = bool(data.get("terminal"))
+        if "autostart" in data:
+            patch["autostart"] = bool(data.get("autostart"))
         if "language" in data:
             # đổi ngôn ngữ sau onboarding — chỉ nhận 2 giá trị hợp lệ,
             # giữ tinh thần whitelist (không mở patch tự do)
@@ -3525,7 +3529,22 @@ class Handler(BaseHTTPRequestHandler):
                     os.unlink(self.TTYD_PID)
                 except Exception:
                     pass
-        self._json({"ok": True, "config": cfg})
+        extra = {}
+        if "autostart" in patch:
+            try:
+                r = win_integrate.autostart(
+                    "on" if patch["autostart"] else "off",
+                    os.path.abspath(CWD))
+                extra["autostart_result"] = r
+                if not r.get("ok"):
+                    return self._json({"ok": False, "config": cfg,
+                                       "err": r.get("error") or
+                                       "không đổi được tự khởi động",
+                                       **extra}, 500)
+            except Exception as e:
+                return self._json({"ok": False, "config": cfg,
+                                   "err": str(e)}, 500)
+        self._json({"ok": True, "config": cfg, **extra})
 
     # Guided-replay (consent-learns ph-05): habit = trace op+label của
     # run đã verify — GỢI Ý thứ tự cho não lần sau, KHÔNG macro: vẫn quan

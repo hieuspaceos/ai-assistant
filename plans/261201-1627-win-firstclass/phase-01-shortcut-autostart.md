@@ -1,7 +1,7 @@
 ---
 phase: 01
 title: "Shortcut Start Menu/Desktop + autostart Startup-folder"
-status: pending
+status: in_progress
 gate: "VM Win11: sau 1 lần chạy start.bat → có .lnk trong Start Menu + Desktop, Startup .lnk đúng target; double-click .lnk boot được portal"
 ---
 

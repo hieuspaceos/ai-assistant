@@ -1,7 +1,7 @@
 ---
 phase: 03
 title: "Mục Add/Remove Programs + uninstaller tự-dọn"
-status: pending
+status: in_progress
 gate: "VM Win11: Settings > Apps hiện 'Trợ Lý AI'; chạy Gỡ → hết process, không sót Startup lnk/Uninstall key/file trong folder app"
 ---
 

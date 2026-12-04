@@ -52,6 +52,7 @@ pyinstaller --onefile --name troly --clean \
   --hidden-import queue \
   --hidden-import concurrent.futures \
   --hidden-import functools \
+  --hidden-import ctypes \
   --hidden-import winreg \
   --add-data "web${SEP}web" \
   --add-data "tools${SEP}tools" \

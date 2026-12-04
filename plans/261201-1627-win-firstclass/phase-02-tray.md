@@ -1,7 +1,7 @@
 ---
 phase: 02
 title: "Icon khay hệ thống — tools/tray.py ctypes Shell_NotifyIconW"
-status: pending
+status: in_progress
 gate: "VM Win11: icon 'Trợ Lý AI' hiện trong khay sau boot; menu chuột phải: Mở → portal đúng token; Thoát → bridge+ttyd+ext-bridge chết sạch"
 ---
 

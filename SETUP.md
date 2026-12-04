@@ -21,6 +21,15 @@
 > tải về và áp dụng ở lần mở kế tiếp, công cụ và cài đặt giữ nguyên.
 > Extension báo "bản cũ" thì xoá và Load unpacked lại.
 >
+> **Sau lần mở đầu trên Windows:** Trợ Lý AI tự tạo shortcut ở Desktop
+> và Start Menu, thêm một icon nhỏ ở khay hệ thống (góc phải dưới, gần
+> đồng hồ) để bạn mở lại hoặc thoát, và mặc định mở cùng Windows. Không
+> muốn mở cùng Windows thì vào **⚙ Cài đặt** trong portal và bỏ tick
+> **"Mở Trợ Lý AI cùng Windows"**. Muốn gỡ: mở **Settings → Apps** của
+> Windows, chọn **Trợ Lý AI → Gỡ cài đặt** (hoặc shortcut **Gỡ Trợ Lý
+> AI** trong Start Menu). Gỡ mặc định vẫn giữ folder `workspace` và
+> `.devin` — nơi chứa công cụ, cài đặt và dữ liệu làm việc của bạn.
+>
 > Các bước thủ công bên dưới dành cho máy dev hoặc khi chưa có bản đóng
 > gói cho nền tảng của bạn.
 

@@ -3,6 +3,37 @@
 Các quyết định kiến trúc và **tại sao** — để sau này không gỡ ngược lại
 vì quên lý do. Mới nhất lên đầu.
 
+## 2026-12-03 — Windows first-class: HKCU integration, tray ctypes, uninstall giữ dữ liệu
+
+- **Portable vẫn là "unzip → chạy", nhưng integration làm nó giống app
+  thật.** Không installer/MSI/code-signing: shortcut Start Menu/Desktop,
+  autostart và uninstall entry đều là file user-owned hoặc HKCU — không
+  admin, không HKLM, không service. Đây là đường duy nhất vừa giữ mô
+  hình portable vừa bớt cảnh học viên "mất trợ lý" sau reboot.
+- **Autostart = `.lnk` trong `shell:startup`, không registry Run key.**
+  Vì: tái dùng đúng một đường tạo shortcut; user nhìn/tắt được trong
+  Settings → Apps → Startup; không thêm một kênh registry khác phải
+  dọn. `workspace/config.json` là source of truth (`autostart:false`
+  thì `ensure` không bao giờ tạo lại), `/api/config` tái dùng y pattern
+  `terminal` — không endpoint mới.
+- **Shortcut tạo qua PowerShell COM `WScript.Shell` là ngoại lệ
+  setup-time có chủ đích.** Windows không cho tạo `.lnk` bằng batch;
+  writer binary zero-ps1 đúng-spec phức tạp hơn nhiều so với lợi ích.
+  Giảm chi phí bằng cách một PowerShell tạo cả nhóm và chỉ chạy khi
+  shortcut thiếu/app đổi chỗ (`win-integrate.json` state), không spawn
+  mỗi boot.
+- **Tray = ctypes `Shell_NotifyIconW`, không pystray/Pillow.** Bundle
+  embeddable không có Pillow; ctypes khớp tinh thần `agent_spawn.py`
+  và không thêm dependency. Thoát không có `/api/shutdown` cố ý: quét
+  cmdline chứa app dir, giết `chat-bridge.py` trước để Job
+  `KILL_ON_JOB_CLOSE` kéo não xuống, rồi pythonw/ttyd còn lại — không
+  mở endpoint quyền lực mới trên loopback.
+- **Uninstall mặc định keep-data.** `workspace/` + `.devin/` là dữ liệu
+  học viên, sống hơn app. keep-data xoá TỪNG ITEM khác thay vì
+  `rmdir /s` nguyên folder; full-delete cần xác nhận rõ. `python.exe`
+  nằm trong folder bị xoá nên uninstaller spawn `cmd` detached
+  delayed-delete rồi `os._exit(0)` ngay để nhả image lock.
+
 ## 2026-12-01 — Nghỉ hưu parity `.ps1`; Windows = portable zip only
 
 - **Xoá toàn bộ parity `.ps1`** (retire-ps1, plan `261201-1423`):
