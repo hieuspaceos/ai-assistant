@@ -21,6 +21,13 @@ Vá consent + guard trước khi mọi tính năng khác đặt lên nó.
   injection qua nội dung, card hết hạn ngầm, thiếu nhật ký duyệt,
   `doctor.py` tự-chẩn-đoán. Thứ tự phase: **01 → 07 → 04 → 06 → 02 →
   05** (xong hết; ph-03 sang Đợt 2 — folder plan giữ lại vì vậy).
+- [ ] **`261211-1549-ow-harden`** — vá 5 lỗ học từ audit
+  OpenWorker: advisor đọc untrusted title → fixed-vocab facts;
+  exec card mù provenance (tái dùng checkpoint snapshot);
+  inert-write tier; `.sb` mở mọi egress + spawn fail-open →
+  allowlist localhost + wall-verify; consents scrub secret +
+  hard-floor enforcement. Thứ tự: **01 → 02 → 03 → 04 → 05**
+  (03 chạm card `.perm` nên sau 01/02; tuần tự hết cho chắc).
 ## Đợt 2 — Tính năng trên nền an toàn (thứ tự phụ thuộc)
 
 - [~] **`261127-1200-no-llm-macro`** — việc lặp chạy thẳng không tốn
