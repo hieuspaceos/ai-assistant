@@ -54,6 +54,15 @@ Vá consent + guard trước khi mọi tính năng khác đặt lên nó.
   **ph-01 agent-window** trong extension.
 - [ ] **`261120-1500-relay-mobile`** — điều khiển từ điện thoại;
   cần VPS + sửa bridge-token/chat.html.
+- [ ] **`261211-1747-dao-noi`** — đảo nổi (ý tưởng ciiboard): view
+  mini trạng thái + duyệt card ngoài tab portal; tray badge → cửa
+  sổ on-top opt-in. Mặt hiển thị của state đã có, KHÔNG luồng duyệt
+  mới; mac = status-only (NATIVE_GATE). Sau silent-worker thì càng
+  cần (làm ngầm → phải liếc thấy).
+- [ ] **`261211-1752-landing-refresh`** — site/ mượn ngôn ngữ
+  ciiboard: nav sương sticky, hero `ld` stagger, reveal-on-scroll,
+  card lift, "đảo sống" trong mapwell, close band. Giữ tokens
+  teal/Instrument Sans — chỉ port motion + chrome + nhịp.
 - [~] **`261201-1627-win-firstclass`** — portable cảm giác app thật:
   shortcut + autostart HKCU + icon khay (tray.py ctypes) + mục gỡ
   cài. Code + unit tests xong; **GATE VM Win11 chưa hoàn tất**.
