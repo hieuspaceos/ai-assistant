@@ -16,24 +16,36 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
 <link rel="icon" type="image/svg+xml" href="assets/logo.svg">
-<link rel="stylesheet" href="style.css?v=15">
+<script>document.documentElement.classList.add('js')</script>
+<link rel="stylesheet" href="style.css?v=33">
 <link rel="stylesheet" href="story.css?v=8">
 </head>
 <body>
 
-<header class="masthead container">
-  <nav class="masthead__side" aria-label="Mục chính">
-    <a href="#vong-quay">Cách trợ lý học</a>
-    <a href="#xem">Xem trợ lý làm</a>
-  </nav>
-  <div class="masthead__brand">
-    <a class="wordmark" href="/" aria-label="Trợ lý AI">Trợ lý AI</a>
-    <span class="tagline">làm việc thật · dạy bạn tự làm</span>
+<header class="masthead">
+  <div class="masthead__in container">
+    <nav class="masthead__side" aria-label="Mục chính">
+      <a href="#vong-quay">Cách trợ lý học</a>
+      <a href="#xem">Xem trợ lý làm</a>
+    </nav>
+    <a class="masthead__brand" href="/" aria-label="Trợ lý AI">
+      <svg class="masthead__face" viewBox="0 0 24 24" width="26" height="26" aria-hidden="true">
+        <line x1="12" y1="1.6" x2="12" y2="4.4" stroke="var(--color-accent)" stroke-width="1.7" stroke-linecap="round"/>
+        <rect x="2" y="4.4" width="20" height="16" rx="6" fill="var(--color-accent)"/>
+        <circle cx="9" cy="11.4" r="1.9" fill="var(--color-accent-ink)"/>
+        <circle cx="15" cy="11.4" r="1.9" fill="var(--color-accent-ink)"/>
+        <path d="M9 15.4q3 2.4 6 0" stroke="var(--color-accent-ink)" stroke-width="1.7" fill="none" stroke-linecap="round"/>
+      </svg>
+      <span class="navstatus" data-mode="idle">
+        <span class="islpill__dot"></span>
+        <span class="islpill__txt">đang rảnh</span>
+      </span>
+    </a>
+    <nav class="masthead__side masthead__side--right" aria-label="Mục phụ">
+      <a href="#cho-cty">Công ty</a>
+      <a class="nav-cta" href="#tai">Tải về</a>
+    </nav>
   </div>
-  <nav class="masthead__side masthead__side--right" aria-label="Mục phụ">
-    <a href="#cho-cty">Công ty</a>
-    <a href="#tai">Tải về</a>
-  </nav>
 </header>
 
 <main>
@@ -41,93 +53,114 @@
   <!-- hero + the system map -->
   <section class="hero container" id="noi-vao">
     <div class="hero__grid">
-      <div class="hero__text settle">
-        <h1>Trợ lý làm, để bạn rảnh.</h1>
-        <p class="lead">Đọc Zalo, cập nhật Sheet, xử lý file — trợ lý làm việc thật
+      <div class="hero__text">
+        <p class="eyebrow eyebrow--hero ld" style="--d:.05s">Chạy trong máy bạn</p>
+        <h1 class="ld" style="--d:.15s">Trợ lý làm, để bạn rảnh.</h1>
+        <p class="lead ld" style="--d:.3s">Đọc Zalo, cập nhật Sheet, xử lý file — trợ lý làm việc thật
           ngay trong máy bạn. Xong việc, trợ lý còn dạy bạn tự làm.</p>
-        <div class="hero__actions">
+        <div class="hero__actions ld" style="--d:.4s">
           <a class="btn btn--primary" href="https://github.com/hieuspaceos/ai-assistant/releases/latest">Tải về (macOS + Windows)</a>
           <a class="btn btn--secondary" href="#cho-cty">Cho công ty</a>
         </div>
-        <p class="hero__note">Miễn phí — chạy bằng tài khoản Claude, ChatGPT, Gemini bạn đã có.</p>
+        <p class="hero__note ld" style="--d:.5s">Miễn phí — chạy bằng tài khoản Claude, ChatGPT, Gemini bạn đã có.</p>
+        <p class="hero__note ld" style="--d:.55s">Windows: tải <b>zip</b> → giải nén → double-click <b>start.bat</b> (đã kèm sẵn Python — không cần cài gì thêm). Nếu màn hình xanh hiện: <b>More info → Run anyway</b>. macOS: <b>chuột phải → Open</b>.</p>
       </div>
 
-      <figure class="mapwell hero__map" id="mapwell">
+      <figure class="mapwell hero__map ld" id="mapwell" style="--d:.6s">
         <div class="mapscroll">
-        <svg viewBox="0 0 600 520" role="img" aria-label="Bản đồ kết nối: AI bạn chọn nối vào Trợ lý AI, trợ lý nối tới Zalo, Messenger, WhatsApp, Outlook, Gmail, Zoho, WordPress, Shopify, Wix, Google Sheets, Docs, Excel, Word, Canva, trình duyệt và file trên máy">
+        <svg viewBox="-30 -80 660 660" role="img" aria-label="Bản đồ kết nối: AI bạn chọn nối vào Trợ lý AI, trợ lý nối tới Zalo, Messenger, WhatsApp, Outlook, Gmail, Zoho, WordPress, Shopify, Wix, Google Sheets, Docs, Excel, Word, Canva, trình duyệt và file trên máy">
           <defs>
             <linearGradient id="canvaGrad" x1="0" y1="0" x2="1" y2="1">
               <stop offset="0" stop-color="#00C4CC"/><stop offset="1" stop-color="#7D2AE8"/>
             </linearGradient>
             <linearGradient id="msgGrad" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#00B2FF"/><stop offset="0.6" stop-color="#A033FF"/><stop offset="1" stop-color="#FF5280"/></linearGradient>
           </defs>
-          <!-- edges: brain → hub -->
-          <g class="map-node" style="--i:1">
-            <line class="map-edge--hot" x1="300" y1="284" x2="300" y2="452"/>
-            <rect class="map-box" x="160" y="452" width="280" height="56" rx="12"/>
+          <!-- orbiting disc: spokes + satellite nodes wheel around the hub -->
+          <g class="orbit-disc">
+            <line class="map-spoke map-spoke--hot" x1="300" y1="253" x2="300" y2="480"/>
+            <line class="map-spoke" x1="300" y1="253" x2="83" y2="108"/>
+            <line class="map-spoke" x1="300" y1="253" x2="83" y2="236"/>
+            <line class="map-spoke" x1="300" y1="253" x2="83" y2="362"/>
+            <line class="map-spoke" x1="300" y1="253" x2="517" y2="108"/>
+            <line class="map-spoke" x1="300" y1="253" x2="517" y2="236"/>
+            <line class="map-spoke" x1="300" y1="253" x2="517" y2="362"/>
+            <line class="map-spoke" x1="300" y1="253" x2="188" y2="48"/>
+            <line class="map-spoke map-spoke--hot" x1="300" y1="253" x2="412" y2="48"/>
+            <g class="upright" style="transform-origin:300px 480px"><g class="map-node" style="--i:1"><rect class="map-box" x="160" y="452" width="280" height="56" rx="12"/>
             <g transform="translate(176,469) scale(0.8333)" aria-hidden="true"><path fill="#D97757" d="m4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307l-.7893-.0486-2.6956-.0729-2.3375-.0971-2.2646-.1214-.5707-.1215-.5343-.7042.0546-.3522.4797-.3218.686.0608 1.5179.1032 2.2767.1578 1.6514.0972 2.4468.255h.3886l.0546-.1579-.1336-.0971-.1032-.0972L6.973 9.8356l-2.55-1.6879-1.3356-.9714-.7225-.4918-.3643-.4614-.1578-1.0078.6557-.7225.8803.0607.2246.0607.8925.686 1.9064 1.4754 2.4893 1.8336.3643.3035.1457-.1032.0182-.0728-.164-.2733-1.3539-2.4467-1.445-2.4893-.6435-1.032-.17-.6194c-.0607-.255-.1032-.4674-.1032-.7285L6.287.1335 6.6997 0l.9957.1336.419.3642.6192 1.4147 1.0018 2.2282 1.5543 3.0296.4553.8985.2429.8318.091.255h.1579v-.1457l.1275-1.706.2368-2.0947.2307-2.6957.0789-.7589.3764-.9107.7468-.4918.5828.2793.4797.686-.0668.4433-.2853 1.8517-.5586 2.9021-.3643 1.9429h.2125l.2429-.2429.9835-1.3053 1.6514-2.0643.7286-.8196.85-.9046.5464-.4311h1.0321l.759 1.1293-.34 1.1657-1.0625 1.3478-.8804 1.1414-1.2628 1.7-.7893 1.36.0729.1093.1882-.0183 2.8535-.607 1.5421-.2794 1.8396-.3157.8318.3886.091.3946-.3278.8075-1.967.4857-2.3072.4614-3.4364.8136-.0425.0304.0486.0607 1.5482.1457.6618.0364h1.621l3.0175.2247.7892.522.4736.6376-.079.4857-1.2142.6193-1.6393-.3886-3.825-.9107-1.3113-.3279h-.1822v.1093l1.0929 1.0686 2.0035 1.8092 2.5075 2.3314.1275.5768-.3218.4554-.34-.0486-2.2039-1.6575-.85-.7468-1.9246-1.621h-.1275v.17l.4432.6496 2.3436 3.5214.1214 1.0807-.17.3521-.6071.2125-.6679-.1214-1.3721-1.9246L14.38 17.959l-1.1414-1.9428-.1397.079-.674 7.2552-.3156.3703-.7286.2793-.6071-.4614-.3218-.7468.3218-1.4753.3886-1.9246.3157-1.53.2853-1.9004.17-.6314-.0121-.0425-.1397.0182-1.4328 1.9672-2.1796 2.9446-1.7243 1.8456-.4128.164-.7164-.3704.0667-.6618.4008-.5889 2.386-3.0357 1.4389-1.882.929-1.0868-.0062-.1579h-.0546l-6.3385 4.1164-1.1293.1457-.4857-.4554.0608-.7467.2307-.2429 1.9064-1.3114Z"/></g>
             <g transform="translate(202,469) scale(0.8333)" aria-hidden="true"><path fill="#000000" d="M22.2819 9.8211a5.9847 5.9847 0 0 0-.5157-4.9108 6.0462 6.0462 0 0 0-6.5098-2.9A6.0651 6.0651 0 0 0 4.9807 4.1818a5.9847 5.9847 0 0 0-3.9977 2.9 6.0462 6.0462 0 0 0 .7427 7.0966 5.98 5.98 0 0 0 .511 4.9107 6.051 6.051 0 0 0 6.5146 2.9001A5.9847 5.9847 0 0 0 13.2599 24a6.0557 6.0557 0 0 0 5.7718-4.2058 5.9894 5.9894 0 0 0 3.9977-2.9001 6.0557 6.0557 0 0 0-.7475-7.0729zm-9.022 12.6081a4.4755 4.4755 0 0 1-2.8764-1.0408l.1419-.0804 4.7783-2.7582a.7948.7948 0 0 0 .3927-.6813v-6.7369l2.02 1.1686a.071.071 0 0 1 .038.052v5.5826a4.504 4.504 0 0 1-4.4945 4.4944zm-9.6607-4.1254a4.4708 4.4708 0 0 1-.5346-3.0137l.142.0852 4.783 2.7582a.7712.7712 0 0 0 .7806 0l5.8428-3.3685v2.3324a.0804.0804 0 0 1-.0332.0615L9.74 19.9502a4.4992 4.4992 0 0 1-6.1408-1.6464zM2.3408 7.8956a4.485 4.485 0 0 1 2.3655-1.9728V11.6a.7664.7664 0 0 0 .3879.6765l5.8144 3.3543-2.0201 1.1685a.0757.0757 0 0 1-.071 0l-4.8303-2.7865A4.504 4.504 0 0 1 2.3408 7.872zm16.5963 3.8558L13.1038 8.364 15.1192 7.2a.0757.0757 0 0 1 .071 0l4.8303 2.7913a4.4944 4.4944 0 0 1-.6765 8.1042v-5.6772a.79.79 0 0 0-.407-.667zm2.0107-3.0231l-.142-.0852-4.7735-2.7818a.7759.7759 0 0 0-.7854 0L9.409 9.2297V6.8974a.0662.0662 0 0 1 .0284-.0615l4.8303-2.7866a4.4992 4.4992 0 0 1 6.6802 4.66zM8.3065 12.863l-2.02-1.1638a.0804.0804 0 0 1-.038-.0567V6.0742a4.4992 4.4992 0 0 1 7.3757-3.4537l-.142.0805L8.704 5.459a.7948.7948 0 0 0-.3927.6813zm1.0976-2.3654l2.602-1.4998 2.6069 1.4998v2.9994l-2.5974 1.4997-2.6067-1.4997Z"/></g>
             <g transform="translate(228,469) scale(0.8333)" aria-hidden="true"><path fill="#1C72FA" d="M11.04 19.32Q12 21.51 12 24q0-2.49.93-4.68.96-2.19 2.58-3.81t3.81-2.55Q21.51 12 24 12q-2.49 0-4.68-.93a12.3 12.3 0 0 1-3.81-2.58 12.3 12.3 0 0 1-2.58-3.81Q12 2.49 12 0q0 2.49-.96 4.68-.93 2.19-2.55 3.81a12.3 12.3 0 0 1-3.81 2.58Q2.49 12 0 12q2.49 0 4.68.96 2.19.93 3.81 2.55t2.55 3.81"/></g>
             <line class="map-edge" x1="252" y1="466" x2="252" y2="494"/>
             <text class="map-label" x="266" y="478" text-anchor="start">AI bạn chọn</text>
-            <text class="map-label--sub" x="266" y="495" text-anchor="start" font-size="11">tài khoản của bạn</text>
-          </g>
-          <!-- edges: hub → apps -->
-          <g class="map-node" style="--i:0">
-            <rect class="map-box map-box--hub" x="200" y="222" width="200" height="62" rx="12"/>
-            <text class="map-label--hub" x="300" y="250" text-anchor="middle">Trợ lý AI</text>
-            <text class="map-label--sub" x="300" y="268" text-anchor="middle">trong máy bạn</text>
-          </g>
-          <g class="map-node" style="--i:2">
-            <line class="map-edge" x1="200" y1="240" x2="142" y2="110"/>
-            <line class="map-edge" x1="200" y1="253" x2="142" y2="236"/>
-            <line class="map-edge" x1="200" y1="266" x2="142" y2="362"/>
-            <rect class="map-box" x="24" y="80" width="118" height="56" rx="12"/>
+            <text class="map-label--sub" x="266" y="495" text-anchor="start" font-size="11">tài khoản của bạn</text></g></g>
+            <g class="upright" style="transform-origin:83px 108px"><g class="map-node" style="--i:2"><rect class="map-box" x="24" y="80" width="118" height="56" rx="12"/>
             <g transform="translate(54,87) scale(0.6667)" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#0068FF"/><g transform="translate(3.6,3.6) scale(0.7)"><path fill="#FFFFFF" d="M12.49 10.2722v-.4496h1.3467v6.3218h-.7704a.576.576 0 01-.5763-.5729l-.0006.0005a3.273 3.273 0 01-1.9372.6321c-1.8138 0-3.2844-1.4697-3.2844-3.2823 0-1.8125 1.4706-3.2822 3.2844-3.2822a3.273 3.273 0 011.9372.6321l.0006.0005zM6.9188 7.7896v.205c0 .3823-.051.6944-.2995 1.0605l-.03.0343c-.0542.0615-.1815.206-.2421.2843L2.024 14.8h4.8948v.7682a.5764.5764 0 01-.5767.5761H0v-.3622c0-.4436.1102-.6414.2495-.8476L4.8582 9.23H.1922V7.7896h6.7266zm8.5513 8.3548a.4805.4805 0 01-.4803-.4798v-7.875h1.4416v8.3548H15.47zM20.6934 9.6C22.52 9.6 24 11.0807 24 12.9044c0 1.8252-1.4801 3.306-3.3066 3.306-1.8264 0-3.3066-1.4808-3.3066-3.306 0-1.8237 1.4802-3.3044 3.3066-3.3044zm-10.1412 5.253c1.0675 0 1.9324-.8645 1.9324-1.9312 0-1.065-.865-1.9295-1.9324-1.9295s-1.9324.8644-1.9324 1.9295c0 1.0667.865 1.9312 1.9324 1.9312zm10.1412-.0033c1.0737 0 1.945-.8707 1.945-1.9453 0-1.073-.8713-1.9436-1.945-1.9436-1.0753 0-1.945.8706-1.945 1.9436 0 1.0746.8697 1.9453 1.945 1.9453z"/></g></g><g transform="translate(75,87) scale(0.6667)" aria-hidden="true"><path fill="url(#msgGrad)" d="M12 0C5.24 0 0 4.952 0 11.64c0 3.499 1.434 6.521 3.769 8.61a.96.96 0 0 1 .323.683l.065 2.135a.96.96 0 0 0 1.347.85l2.381-1.053a.96.96 0 0 1 .641-.046A13 13 0 0 0 12 23.28c6.76 0 12-4.952 12-11.64S18.76 0 12 0m6.806 7.44c.522-.03.971.567.63 1.094l-4.178 6.457a.707.707 0 0 1-.977.208l-3.87-2.504a.44.44 0 0 0-.49.007l-4.363 3.01c-.637.438-1.415-.317-.995-.966l4.179-6.457a.706.706 0 0 1 .977-.21l3.87 2.505c.15.097.344.094.491-.007l4.362-3.008a.7.7 0 0 1 .364-.13"/></g><g transform="translate(96,87) scale(0.6667)" aria-hidden="true"><path fill="#25D366" d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/></g>
             <text class="map-label" x="83" y="118" text-anchor="middle">Tin nhắn</text>
-            <text class="map-label--sub" x="83" y="131" text-anchor="middle">đọc hộ</text>
-            <rect class="map-box" x="24" y="208" width="118" height="56" rx="12"/>
+            <text class="map-label--sub" x="83" y="131" text-anchor="middle">đọc hộ</text></g></g>
+            <g class="upright" style="transform-origin:83px 236px"><g class="map-node" style="--i:2"><rect class="map-box" x="24" y="208" width="118" height="56" rx="12"/>
             <g transform="translate(54,215) scale(0.6667)" aria-hidden="true"><path fill="#0078D4" d="M7.88 12.04q0 .45-.11.87-.1.41-.33.74-.22.33-.58.52-.37.2-.87.2t-.85-.2q-.35-.21-.57-.55-.22-.33-.33-.75-.1-.42-.1-.86t.1-.87q.1-.43.34-.76.22-.34.59-.54.36-.2.87-.2t.86.2q.35.21.57.55.22.34.31.77.1.43.1.88zM24 12v9.38q0 .46-.33.8-.33.32-.8.32H7.13q-.46 0-.8-.33-.32-.33-.32-.8V18H1q-.41 0-.7-.3-.3-.29-.3-.7V7q0-.41.3-.7Q.58 6 1 6h6.5V2.55q0-.44.3-.75.3-.3.75-.3h12.9q.44 0 .75.3.3.3.3.75V10.85l1.24.72h.01q.1.07.18.18.07.12.07.25zm-6-8.25v3h3v-3zm0 4.5v3h3v-3zm0 4.5v1.83l3.05-1.83zm-5.25-9v3h3.75v-3zm0 4.5v3h3.75v-3zm0 4.5v2.03l2.41 1.5 1.34-.8v-2.73zM9 3.75V6h2l.13.01.12.04v-2.3zM5.98 15.98q.9 0 1.6-.3.7-.32 1.19-.86.48-.55.73-1.28.25-.74.25-1.61 0-.83-.25-1.55-.24-.71-.71-1.24t-1.15-.83q-.68-.3-1.55-.3-.92 0-1.64.3-.71.3-1.2.85-.5.54-.75 1.3-.25.74-.25 1.63 0 .85.26 1.56.26.72.74 1.23.48.52 1.17.81.69.3 1.56.3zM7.5 21h12.39L12 16.08V17q0 .41-.3.7-.29.3-.7.3H7.5zm15-.13v-7.24l-5.9 3.54Z"/></g><g transform="translate(75,215) scale(0.6667)" aria-hidden="true"><path fill="#EA4335" d="M24 5.457v13.909c0 .904-.732 1.636-1.636 1.636h-3.819V11.73L12 16.64l-6.545-4.91v9.273H1.636A1.636 1.636 0 0 1 0 19.366V5.457c0-2.023 2.309-3.178 3.927-1.964L5.455 4.64 12 9.548l6.545-4.91 1.528-1.145C21.69 2.28 24 3.434 24 5.457z"/></g><g transform="translate(96,215) scale(0.6667)" aria-hidden="true"><path fill="#E42527" d="M8.66 6.897a1.299 1.299 0 0 0-1.205.765l-.642 1.44-.062-.385A1.291 1.291 0 0 0 5.27 7.648l-4.185.678A1.291 1.291 0 0 0 .016 9.807l.678 4.18a1.293 1.293 0 0 0 1.27 1.087c.074 0 .143-.01.216-.017l4.18-.678c.436-.07.784-.351.96-.723l2.933 1.307a1.304 1.304 0 0 0 .988.026c.321-.12.575-.365.716-.678l.28-.629.038.276a1.297 1.297 0 0 0 1.455 1.103l3.712-.501a1.29 1.29 0 0 0 1.03.514h4.236c.713 0 1.29-.58 1.291-1.291V9.545c0-.712-.58-1.291-1.291-1.291h-4.236c-.079 0-.155.008-.23.022a1.309 1.309 0 0 0-.275-.288c-.275-.21-.614-.3-.958-.253l-4.197.571c-.155.021-.3.07-.432.14L9.159 7.01a1.27 1.27 0 0 0-.499-.113zm-.025.705c.077 0 .159.013.24.052l2.971 1.324c-.128.238-.18.508-.142.782l.357 2.596h.002l-.745 1.672a.59.59 0 0 1-.777.296l-3.107-1.385-.004-.041-.41-2.526L8.1 7.95a.589.589 0 0 1 .536-.348zm-3.159.733c.125 0 .245.039.343.112.13.09.21.227.237.382l.234 1.446-.56 1.259a1.27 1.27 0 0 0-.026.987c.12.322.364.575.678.717l.295.131a.585.585 0 0 1-.428.314l-4.185.678a.59.59 0 0 1-.674-.485l-.678-4.18a.588.588 0 0 1 .485-.674l4.185-.678c.03-.004.064-.01.094-.01zm11.705.09a.59.59 0 0 1 .415.173 1.287 1.287 0 0 0-.416.947v4.237c0 .033.003.065.005.097l-3.55.482a.586.586 0 0 1-.66-.502l-.191-1.403.899-2.017a1.29 1.29 0 0 0-.333-1.5l3.754-.51c.026-.004.051-.004.077-.004zm1.3.532h4.227c.326 0 .588.266.588.588v4.237a.589.589 0 0 1-.588.588h-4.237a.564.564 0 0 1-.12-.013c.47-.246.758-.765.684-1.318zm-5.988.309.254.113c.296.133.43.48.296.777l-.432.97-.207-1.465a.58.58 0 0 1 .09-.395zm5.39.538.453 3.325a.583.583 0 0 1-.453.65zM6.496 11.545l.17 1.052a.588.588 0 0 1-.293-.776zm3.985 4.344a.588.588 0 0 0-.612.603c0 .358.244.61.601.61a.582.582 0 0 0 .607-.608c0-.35-.242-.605-.596-.605zm5.545 0a.588.588 0 0 0-.612.603c0 .358.245.61.602.61a.582.582 0 0 0 .606-.608c0-.35-.24-.605-.596-.605zm-8.537.018a.047.047 0 0 0-.048.047v.085c0 .026.021.047.048.047h.52l-.623.9a.052.052 0 0 0-.009.027v.027c0 .026.021.047.048.047h.815a.047.047 0 0 0 .047-.047v-.085a.047.047 0 0 0-.047-.047h-.55l.606-.9a.05.05 0 0 0 .008-.026v-.028a.047.047 0 0 0-.047-.047zm5.303 0a.047.047 0 0 0-.047.047v1.086c0 .026.02.047.047.047h.135a.047.047 0 0 0 .047-.047v-.454h.545v.454c0 .026.02.047.047.047h.134a.047.047 0 0 0 .047-.047v-1.086a.047.047 0 0 0-.047-.047h-.134a.047.047 0 0 0-.047.047v.453h-.545v-.453a.047.047 0 0 0-.047-.047zm-2.324.164c.25 0 .372.194.372.425 0 .219-.109.425-.358.426-.242 0-.375-.197-.375-.419 0-.235.108-.432.36-.432zm5.545 0c.25 0 .372.194.372.425 0 .219-.108.425-.358.426-.242 0-.374-.197-.374-.419 0-.235.108-.432.36-.432z"/></g>
             <text class="map-label" x="83" y="246" text-anchor="middle">Mail</text>
-            <text class="map-label--sub" x="83" y="259" text-anchor="middle">đọc mail</text>
-            <rect class="map-box" x="24" y="334" width="118" height="56" rx="12"/>
+            <text class="map-label--sub" x="83" y="259" text-anchor="middle">đọc mail</text></g></g>
+            <g class="upright" style="transform-origin:83px 362px"><g class="map-node" style="--i:2"><rect class="map-box" x="24" y="334" width="118" height="56" rx="12"/>
             <g transform="translate(54,341) scale(0.6667)" aria-hidden="true"><path fill="#21759B" d="M21.469 6.825c.84 1.537 1.318 3.3 1.318 5.175 0 3.979-2.156 7.456-5.363 9.325l3.295-9.527c.615-1.54.82-2.771.82-3.864 0-.405-.026-.78-.07-1.11m-7.981.105c.647-.03 1.232-.105 1.232-.105.582-.075.514-.93-.067-.899 0 0-1.755.135-2.88.135-1.064 0-2.85-.15-2.85-.15-.585-.03-.661.855-.075.885 0 0 .54.061 1.125.09l1.68 4.605-2.37 7.08L5.354 6.9c.649-.03 1.234-.1 1.234-.1.585-.075.516-.93-.065-.896 0 0-1.746.138-2.874.138-.2 0-.438-.008-.69-.015C4.911 3.15 8.235 1.215 12 1.215c2.809 0 5.365 1.072 7.286 2.833-.046-.003-.091-.009-.141-.009-1.06 0-1.812.923-1.812 1.914 0 .89.513 1.643 1.06 2.531.411.72.89 1.643.89 2.977 0 .915-.354 1.994-.821 3.479l-1.075 3.585-3.9-11.61.001.014zM12 22.784c-1.059 0-2.081-.153-3.048-.437l3.237-9.406 3.315 9.087c.024.053.05.101.078.149-1.12.393-2.325.609-3.582.609M1.211 12c0-1.564.336-3.05.935-4.39L7.29 21.709C3.694 19.96 1.212 16.271 1.211 12M12 0C5.385 0 0 5.385 0 12s5.385 12 12 12 12-5.385 12-12S18.615 0 12 0"/></g><g transform="translate(75,341) scale(0.6667)" aria-hidden="true"><path fill="#7AB55C" d="M15.337 23.979l7.216-1.561s-2.604-17.613-2.625-17.73c-.018-.116-.114-.192-.211-.192s-1.929-.136-1.929-.136-1.275-1.274-1.439-1.411c-.045-.037-.075-.057-.121-.074l-.914 21.104h.023zM11.71 11.305s-.81-.424-1.774-.424c-1.447 0-1.504.906-1.504 1.141 0 1.232 3.24 1.715 3.24 4.629 0 2.295-1.44 3.76-3.406 3.76-2.354 0-3.54-1.465-3.54-1.465l.646-2.086s1.245 1.066 2.28 1.066c.675 0 .975-.545.975-.932 0-1.619-2.654-1.694-2.654-4.359-.034-2.237 1.571-4.416 4.827-4.416 1.257 0 1.875.361 1.875.361l-.945 2.715-.02.01zM11.17.83c.136 0 .271.038.405.135-.984.465-2.064 1.639-2.508 3.992-.656.213-1.293.405-1.889.578C7.697 3.75 8.951.84 11.17.84V.83zm1.235 2.949v.135c-.754.232-1.583.484-2.394.736.466-1.777 1.333-2.645 2.085-2.971.193.501.309 1.176.309 2.1zm.539-2.234c.694.074 1.141.867 1.429 1.755-.349.114-.735.231-1.158.366v-.252c0-.752-.096-1.371-.271-1.871v.002zm2.992 1.289c-.02 0-.06.021-.078.021s-.289.075-.714.21c-.423-1.233-1.176-2.37-2.508-2.37h-.115C12.135.209 11.669 0 11.265 0 8.159 0 6.675 3.877 6.21 5.846c-1.194.365-2.063.636-2.16.674-.675.213-.694.232-.772.87-.075.462-1.83 14.063-1.83 14.063L15.009 24l.927-21.166z"/></g><g transform="translate(96,341) scale(0.6667)" aria-hidden="true"><path fill="#0C6EFC" d="m0 7.354 2.113 9.292h.801a1.54 1.54 0 0 0 1.506-1.218l1.351-6.34a.171.171 0 0 1 .167-.137c.08 0 .15.058.167.137l1.352 6.34a1.54 1.54 0 0 0 1.506 1.218h.805l2.113-9.292h-.565c-.62 0-1.159.43-1.296 1.035l-1.26 5.545-1.106-5.176a1.76 1.76 0 0 0-2.19-1.324c-.639.176-1.113.716-1.251 1.365l-1.094 5.127-1.26-5.537A1.33 1.33 0 0 0 .563 7.354H0zm13.992 0a.951.951 0 0 0-.951.95v8.342h.635a.952.952 0 0 0 .951-.95V7.353h-.635zm1.778 0 3.158 4.66-3.14 4.632h1.325c.368 0 .712-.181.918-.486l1.756-2.59a.12.12 0 0 1 .197 0l1.754 2.59c.206.305.55.486.918.486h1.326l-3.14-4.632L24 7.354h-1.326c-.368 0-.712.181-.918.486l-1.772 2.617a.12.12 0 0 1-.197 0L18.014 7.84a1.108 1.108 0 0 0-.918-.486H15.77z"/></g>
             <text class="map-label" x="83" y="372" text-anchor="middle">Website</text>
-            <text class="map-label--sub" x="83" y="385" text-anchor="middle">đăng bài</text>
-          </g>
-          <g class="map-node" style="--i:3">
-            <line class="map-edge" x1="400" y1="240" x2="458" y2="110"/>
-            <line class="map-edge" x1="400" y1="253" x2="458" y2="236"/>
-            <line class="map-edge" x1="400" y1="266" x2="458" y2="362"/>
-            <rect class="map-box" x="458" y="80" width="118" height="56" rx="12"/>
+            <text class="map-label--sub" x="83" y="385" text-anchor="middle">đăng bài</text></g></g>
+            <g class="upright" style="transform-origin:517px 108px"><g class="map-node" style="--i:3"><rect class="map-box" x="458" y="80" width="118" height="56" rx="12"/>
             <g transform="translate(498,87) scale(0.6667)" aria-hidden="true"><path fill="#0F9D58" d="M11.318 12.545H7.91v-1.909h3.41v1.91zM14.728 0v6h6l-6-6zm1.363 10.636h-3.41v1.91h3.41v-1.91zm0 3.273h-3.41v1.91h3.41v-1.91zM20.727 6.5v15.864c0 .904-.732 1.636-1.636 1.636H4.909a1.636 1.636 0 0 1-1.636-1.636V1.636C3.273.732 4.005 0 4.909 0h9.318v6.5h6.5zm-3.273 2.773H6.545v7.909h10.91v-7.91zm-6.136 4.636H7.91v1.91h3.41v-1.91z"/></g><g transform="translate(520,87) scale(0.6667)" aria-hidden="true"><path fill="#4285F4" d="M14.727 6.727H14V0H4.91c-.905 0-1.637.732-1.637 1.636v20.728c0 .904.732 1.636 1.636 1.636h14.182c.904 0 1.636-.732 1.636-1.636V6.727h-6zm-.545 10.455H7.09v-1.364h7.09v1.364zm2.727-3.273H7.091v-1.364h9.818v1.364zm0-3.273H7.091V9.273h9.818v1.363zM14.727 6h6l-6-6v6z"/></g>
             <text class="map-label" x="517" y="118" text-anchor="middle">Sheets, Docs</text>
-            <text class="map-label--sub" x="517" y="131" text-anchor="middle">đọc, sửa</text>
-            <rect class="map-box" x="458" y="208" width="118" height="56" rx="12"/>
+            <text class="map-label--sub" x="517" y="131" text-anchor="middle">đọc, sửa</text></g></g>
+            <g class="upright" style="transform-origin:517px 236px"><g class="map-node" style="--i:3"><rect class="map-box" x="458" y="208" width="118" height="56" rx="12"/>
             <g transform="translate(498,215) scale(0.6667)" aria-hidden="true"><path fill="#217346" d="M23 1.5q.41 0 .7.3.3.29.3.7v19q0 .41-.3.7-.29.3-.7.3H7q-.41 0-.7-.3-.3-.29-.3-.7V18H1q-.41 0-.7-.3-.3-.29-.3-.7V7q0-.41.3-.7Q.58 6 1 6h5V2.5q0-.41.3-.7.29-.3.7-.3zM6 13.28l1.42 2.66h2.14l-2.38-3.87 2.34-3.8H7.46l-1.3 2.4-.05.08-.04.09-.64-1.28-.66-1.29H2.59l2.27 3.82-2.48 3.85h2.16zM14.25 21v-3H7.5v3zm0-4.5v-3.75H12v3.75zm0-5.25V7.5H12v3.75zm0-5.25V3H7.5v3zm8.25 15v-3h-6.75v3zm0-4.5v-3.75h-6.75v3.75zm0-5.25V7.5h-6.75v3.75zm0-5.25V3h-6.75v3Z"/></g>
             <g transform="translate(520,215) scale(0.6667)" aria-hidden="true"><path fill="#185ABD" d="M23.004 1.5q.41 0 .703.293t.293.703v19.008q0 .41-.293.703t-.703.293H6.996q-.41 0-.703-.293T6 21.504V18H.996q-.41 0-.703-.293T0 17.004V6.996q0-.41.293-.703T.996 6H6V2.496q0-.41.293-.703t.703-.293zM6.035 11.203l1.442 4.735h1.64l1.57-7.876H9.036l-.937 4.653-1.325-4.5H5.38l-1.406 4.523-.938-4.675H1.312l1.57 7.874h1.641zM22.5 21v-3h-15v3zm0-4.5v-3.75H12v3.75zm0-5.25V7.5H12v3.75zm0-5.25V3h-15v3Z"/></g>
             <text class="map-label" x="517" y="246" text-anchor="middle">Excel, Word</text>
-            <text class="map-label--sub" x="517" y="259" text-anchor="middle">làm file</text>
-            <rect class="map-box" x="458" y="334" width="118" height="56" rx="12"/>
+            <text class="map-label--sub" x="517" y="259" text-anchor="middle">làm file</text></g></g>
+            <g class="upright" style="transform-origin:517px 362px"><g class="map-node" style="--i:3"><rect class="map-box" x="458" y="334" width="118" height="56" rx="12"/>
             <g transform="translate(508,340) scale(0.75)" aria-hidden="true"><path fill="url(#canvaGrad)" d="M12 0C5.373 0 0 5.373 0 12s5.373 12 12 12 12-5.373 12-12S18.627 0 12 0zM6.962 7.68c.754 0 1.337.549 1.405 1.2.069.583-.171 1.097-.822 1.406-.343.171-.48.172-.549.069-.034-.069 0-.137.069-.206.617-.514.617-.926.548-1.508-.034-.378-.308-.618-.583-.618-1.2 0-2.914 2.674-2.674 4.629.103.754.549 1.646 1.509 1.646.308 0 .65-.103.96-.24.5-.264.799-.47 1.097-.8-.073-.885.704-2.046 1.851-2.046.515 0 .926.205.96.583.068.514-.377.582-.514.582s-.378-.034-.378-.17c-.034-.138.309-.07.275-.378-.035-.206-.24-.274-.446-.274-.72 0-1.131.994-1.029 1.611.035.275.172.549.447.549.205 0 .514-.31.617-.755.068-.308.343-.514.583-.514.102 0 .17.034.205.171v.138c-.034.137-.137.548-.102.651 0 .069.034.171.17.171.092 0 .436-.18.777-.459.117-.59.253-1.298.253-1.357.034-.24.137-.48.617-.48.103 0 .171.034.205.171v.138l-.136.617c.445-.583 1.097-.994 1.508-.994.172 0 .309.102.309.274 0 .103 0 .274-.069.446-.137.377-.309.96-.412 1.474 0 .137.035.274.207.274.171 0 .685-.206 1.096-.754l.007-.004c-.002-.068-.007-.134-.007-.202 0-.411.035-.754.104-.994.068-.274.411-.514.617-.514.103 0 .205.069.205.171 0 .035 0 .103-.034.137-.137.446-.24.857-.24 1.269 0 .24.034.582.102.788 0 .034.035.069.07.069.068 0 .548-.445.89-1.028-.308-.206-.48-.549-.48-.96 0-.72.446-1.097.858-1.097.343 0 .617.24.617.72 0 .308-.103.65-.274.96h.102a.77.77 0 0 0 .584-.24.293.293 0 0 1 .134-.117c.335-.425.83-.74 1.41-.74.48 0 .924.205.959.582.068.515-.378.618-.515.618l-.002-.002c-.138 0-.377-.035-.377-.172 0-.137.309-.068.274-.376-.034-.206-.24-.275-.446-.275-.686 0-1.13.891-1.028 1.611.034.275.171.583.445.583.206 0 .515-.308.652-.754.068-.274.343-.514.583-.514.103 0 .17.034.205.171 0 .069 0 .206-.137.652-.17.308-.171.48-.137.617.034.274.171.48.309.583.034.034.068.102.068.102 0 .069-.034.138-.137.138-.034 0-.068 0-.103-.035-.514-.205-.72-.548-.789-.891-.205.24-.445.377-.72.377-.445 0-.89-.411-.96-.926a1.609 1.609 0 0 1 .075-.649c-.203.13-.422.203-.623.203h-.17c-.447.652-.927 1.098-1.27 1.303a.896.896 0 0 1-.377.104c-.068 0-.171-.035-.205-.104-.095-.152-.156-.392-.193-.667-.481.527-1.145.805-1.453.805-.343 0-.548-.206-.582-.55v-.376c.102-.754.377-1.2.377-1.337a.074.074 0 0 0-.069-.07c-.24 0-1.028.824-1.166 1.373l-.103.445c-.068.309-.377.515-.582.515-.103 0-.172-.035-.206-.172v-.137l.046-.233c-.435.31-.87.508-1.075.508-.308 0-.48-.172-.514-.412-.206.274-.445.412-.754.412-.352 0-.696-.24-.862-.593-.244.275-.523.553-.852.764-.48.309-1.028.549-1.68.549-.582 0-1.097-.309-1.371-.583-.412-.377-.651-.96-.686-1.509-.205-1.68.823-3.84 2.4-4.8.378-.205.755-.343 1.132-.343zm9.77 3.291c-.104 0-.172.172-.172.343 0 .274.137.583.309.755a1.74 1.74 0 0 0 .102-.583c0-.343-.137-.515-.24-.515z"/></g>
             <text class="map-label" x="517" y="372" text-anchor="middle">Canva</text>
-            <text class="map-label--sub" x="517" y="385" text-anchor="middle">nén ảnh</text>
-          </g>
-          <g class="map-node" style="--i:4">
-            <line class="map-edge" x1="265" y1="222" x2="188" y2="52"/>
-            <line class="map-edge--hot" x1="335" y1="222" x2="412" y2="52"/>
-            <rect class="map-box" x="112" y="20" width="152" height="56" rx="12"/>
+            <text class="map-label--sub" x="517" y="385" text-anchor="middle">nén ảnh</text></g></g>
+            <g class="upright" style="transform-origin:188px 48px"><g class="map-node" style="--i:4"><rect class="map-box" x="112" y="20" width="152" height="56" rx="12"/>
             <g transform="translate(178,26) scale(0.75)" aria-hidden="true"><path fill="#F2B233" d="M2 7a3 3 0 0 1 3-3h4.2a3 3 0 0 1 2.3 1.1L13 7h7a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3z"/><path fill="#D89B1E" d="M2 9h22v2H2z"/></g>
             <text class="map-label" x="188" y="58" text-anchor="middle">File &amp; folder</text>
-            <text class="map-label--sub" x="188" y="71" text-anchor="middle">quyền bạn cấp</text>
-            <rect class="map-box" x="336" y="20" width="152" height="56" rx="12"/>
+            <text class="map-label--sub" x="188" y="71" text-anchor="middle">quyền bạn cấp</text></g></g>
+            <g class="upright" style="transform-origin:412px 48px"><g class="map-node" style="--i:4"><rect class="map-box" x="336" y="20" width="152" height="56" rx="12"/>
             <g transform="translate(383,27) scale(0.6667)" aria-hidden="true"><path fill="#EA4335" d="M12 0C8.21 0 4.831 1.757 2.632 4.501l3.953 6.848A5.454 5.454 0 0 1 12 6.545h10.691A12 12 0 0 0 12 0z"/><path fill="#34A853" d="M1.931 5.47A11.943 11.943 0 0 0 0 12c0 6.012 4.42 10.991 10.189 11.864l3.953-6.847a5.45 5.45 0 0 1-6.865-2.29z"/><path fill="#FBBC05" d="M15.273 7.636a5.446 5.446 0 0 1 1.45 7.09l.002.001h-.002l-5.344 9.257c.206.01.413.016.621.016 6.627 0 12-5.373 12-12 0-1.54-.29-3.011-.818-4.364z"/><path fill="#4285F4" d="M12 16.364a4.364 4.364 0 1 1 0-8.728 4.364 4.364 0 0 1 0 8.728Z"/></g><g transform="translate(404,27) scale(0.6667)" aria-hidden="true"><path fill="#0C88C5" d="M21.86 17.86q.14 0 .25.12.1.13.1.25t-.11.33l-.32.46-.43.53-.44.5q-.21.25-.38.42l-.22.23q-.58.53-1.34 1.04-.76.51-1.6.91-.86.4-1.74.64t-1.67.24q-.9 0-1.69-.28-.8-.28-1.48-.78-.68-.5-1.22-1.17-.53-.66-.92-1.44-.38-.77-.58-1.6-.2-.83-.2-1.67 0-1 .32-1.96.33-.97.87-1.8.14.95.55 1.77.41.82 1.02 1.5.6.68 1.38 1.21.78.54 1.64.9.86.36 1.77.56.92.2 1.8.2 1.12 0 2.18-.24 1.06-.23 2.06-.72l.2-.1.2-.05zm-15.5-1.27q0 1.1.27 2.15.27 1.06.78 2.03.51.96 1.24 1.77.74.82 1.66 1.4-1.47-.2-2.8-.74-1.33-.55-2.48-1.37-1.15-.83-2.08-1.9-.92-1.07-1.58-2.33T.36 14.94Q0 13.54 0 12.06q0-.81.32-1.49.31-.68.83-1.23.53-.55 1.2-.96.66-.4 1.35-.66.74-.27 1.5-.39.78-.12 1.55-.12.7 0 1.42.1.72.12 1.4.35.68.23 1.32.57.63.35 1.16.83-.35 0-.7.07-.33.07-.65.23v-.02q-.63.28-1.2.74-.57.46-1.05 1.04-.48.58-.87 1.26-.38.67-.65 1.39-.27.71-.42 1.44-.15.72-.15 1.38zM11.96.06q1.7 0 3.33.39 1.63.38 3.07 1.15 1.43.77 2.62 1.93 1.18 1.16 1.98 2.7.49.94.76 1.96.28 1 .28 2.08 0 .89-.23 1.7-.24.8-.69 1.48-.45.68-1.1 1.22-.64.53-1.45.88-.54.24-1.11.36-.58.13-1.16.13-.42 0-.97-.03-.54-.03-1.1-.12-.55-.1-1.05-.28-.5-.19-.84-.5-.12-.09-.23-.24-.1-.16-.1-.33 0-.15.16-.35.16-.2.35-.5.2-.28.36-.68.16-.4.16-.95 0-1.06-.4-1.96-.4-.91-1.06-1.64-.66-.74-1.52-1.28-.86-.55-1.79-.89-.84-.3-1.72-.44-.87-.14-1.76-.14-1.55 0-3.06.45T.94 7.55q.71-1.74 1.81-3.13 1.1-1.38 2.52-2.35Q6.68 1.1 8.37.58q1.7-.52 3.58-.52Z"/></g><g transform="translate(425,27) scale(0.6667)" aria-hidden="true"><path fill="#FF7139" d="M20.452 3.445a11.002 11.002 0 00-2.482-1.908C16.944.997 15.098.093 12.477.032c-.734-.017-1.457.03-2.174.144-.72.114-1.398.292-2.118.56-1.017.377-1.996.975-2.574 1.554.583-.349 1.476-.733 2.55-.992a10.083 10.083 0 013.729-.167c2.341.34 4.178 1.381 5.48 2.625a8.066 8.066 0 011.298 1.587c1.468 2.382 1.33 5.376.184 7.142-.85 1.312-2.67 2.544-4.37 2.53-.583-.023-1.438-.152-2.25-.566-2.629-1.343-3.021-4.688-1.118-6.306-.632-.136-1.82.13-2.646 1.363-.742 1.107-.7 2.816-.242 4.028a6.473 6.473 0 01-.59-1.895 7.695 7.695 0 01.416-3.845A8.212 8.212 0 019.45 5.399c.896-1.069 1.908-1.72 2.75-2.005-.54-.471-1.411-.738-2.421-.767C8.31 2.583 6.327 3.061 4.7 4.41a8.148 8.148 0 00-1.976 2.414c-.455.836-.691 1.659-.697 1.678.122-1.445.704-2.994 1.248-4.055-.79.413-1.827 1.668-2.41 3.042C.095 9.37-.2 11.608.14 13.989c.966 5.668 5.9 9.982 11.843 9.982C18.62 23.971 24 18.591 24 11.956a11.93 11.93 0 00-3.548-8.511z"/></g>
             <text class="map-label" x="412" y="58" text-anchor="middle">Trình duyệt</text>
-            <text class="map-label--sub" x="412" y="71" text-anchor="middle">mọi trình duyệt</text>
+            <text class="map-label--sub" x="412" y="71" text-anchor="middle">mọi trình duyệt</text></g></g>
+          </g>
+          <!-- hub stays fixed on top: the assistant bot -->
+          <g class="map-node" style="--i:0">
+            <g class="mapbot" transform="translate(300,247) scale(.8) translate(-70,-75)">
+              <text class="bd-note bd-note--1" x="8" y="38" font-size="15" fill="var(--color-accent)">♪</text>
+              <text class="bd-note bd-note--2" x="118" y="24" font-size="13" fill="var(--color-accent)">♫</text>
+              <g class="botdance__all">
+                <line x1="70" y1="10" x2="70" y2="26" stroke="var(--color-accent)" stroke-width="3" stroke-linecap="round"/>
+                <circle cx="70" cy="8" r="5" fill="var(--color-accent)"/>
+                <rect x="40" y="26" width="60" height="46" rx="16" fill="var(--color-accent)"/>
+                <circle cx="58" cy="46" r="5" fill="var(--color-accent-ink)"/>
+                <circle cx="82" cy="46" r="5" fill="var(--color-accent-ink)"/>
+                <path d="M58 58q12 7 24 0" stroke="var(--color-accent-ink)" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+                <g class="bd-arm bd-arm--l"><path d="M40 80 L16 64" stroke="var(--color-accent)" stroke-width="7" stroke-linecap="round"/></g>
+                <g class="bd-arm bd-arm--r"><path d="M100 80 L124 64" stroke="var(--color-accent)" stroke-width="7" stroke-linecap="round"/></g>
+                <rect x="46" y="78" width="48" height="42" rx="12" fill="var(--color-accent)"/>
+                <g class="bd-leg bd-leg--l"><rect x="50" y="124" width="14" height="18" rx="6" fill="var(--color-accent-2)"/></g>
+                <g class="bd-leg bd-leg--r"><rect x="76" y="124" width="14" height="18" rx="6" fill="var(--color-accent-2)"/></g>
+              </g>
+            </g>
           </g>
         </svg>
+          <div class="islpill" data-mode="idle" aria-hidden="true">
+            <svg class="islpill__face" viewBox="0 0 24 24" width="22" height="24">
+              <line x1="12" y1="1.6" x2="12" y2="4.4" stroke="var(--color-accent)" stroke-width="1.7" stroke-linecap="round"/>
+              <rect x="2" y="4.4" width="20" height="16" rx="6" fill="var(--color-accent)"/>
+              <circle cx="9" cy="11.4" r="1.9" fill="var(--color-accent-ink)"/>
+              <circle cx="15" cy="11.4" r="1.9" fill="var(--color-accent-ink)"/>
+              <path d="M9 15.4q3 2.4 6 0" stroke="var(--color-accent-ink)" stroke-width="1.7" fill="none" stroke-linecap="round"/>
+            </svg>
+            <span class="islpill__dot"></span>
+            <span class="islpill__txt">Trợ lý · đang rảnh</span>
+            <span class="islpill__act" hidden><b>Duyệt</b><i>Để sau</i></span>
+          </div>
         </div>
-        <figcaption>Trợ lý ở giữa — app bạn dùng xung quanh, AI bạn chọn bên dưới.</figcaption>
       </figure>
     </div>
   </section>
@@ -136,12 +169,13 @@
   <!-- the self-learning loop -->
   <section class="section storyband" id="vong-quay">
     <div class="container">
-    <div class="headblock">
+    <div class="headblock rv">
+      <p class="eyebrow">Cách trợ lý học</p>
       <h2>Nhờ một lần — trợ lý nhớ mãi</h2>
       <p class="lead">Việc dồn dập → bạn nhờ → trợ lý làm và ghi nhớ → lần sau tự chạy,
         không cần nhờ nữa. Mỗi việc trợ lý làm, bạn giữ lại một kỹ năng.</p>
     </div>
-    <div class="story" id="story">
+    <div class="story rv" id="story" style="--rd:.1s">
       <div class="story__roles" role="group" aria-label="Chọn nghề của bạn"></div>
       <div class="story__frame">
         <div class="story__chrome" aria-hidden="true"><span>máy của bạn</span><i class="w-min"></i><i class="w-max"></i><i class="w-close"></i></div>
@@ -165,51 +199,55 @@
   </section>
 
   <!-- named moments in real screens -->
-  <section class="section container" id="xem">
-    <div class="headblock">
+  <section class="section sec--gray" id="xem">
+   <div class="container">
+    <div class="headblock rv">
+      <p class="eyebrow">Quay thật</p>
       <h2>Trợ lý làm việc thế này</h2>
       <p class="lead">Quay thật, không dàn dựng.</p>
     </div>
-    <div class="switcher-tabs" role="tablist" aria-label="Chọn màn hình">
+    <div class="switcher-tabs rv" role="tablist" aria-label="Chọn màn hình" style="--rd:.08s">
       <button type="button" class="switcher-tab" role="tab" aria-selected="true" data-panel="p1">Đọc hộ Zalo</button>
       <button type="button" class="switcher-tab" role="tab" aria-selected="false" data-panel="p2">Dựng trang theo mẫu</button>
-      <button type="button" class="switcher-tab" role="tab" aria-selected="false" data-panel="p3">Khoá học của riêng bạn</button>
+      <button type="button" class="switcher-tab" role="tab" aria-selected="false" data-panel="p3">Công cụ của riêng bạn</button>
     </div>
     <div id="p1" role="tabpanel">
-      <figure class="shot">
+      <figure class="shot rv" style="--rd:.15s">
         <video controls preload="none" playsinline poster="assets/poster-zalo.jpg">
           <source src="assets/demo-zalo.mp4?v=2" type="video/mp4">
           <track kind="captions" src="assets/demo-zalo.vtt?v=2" srclang="vi" label="Tiếng Việt" default>
         </video>
-        <figcaption>Bài 1: một câu nhờ, sáu hội thoại chờ.</figcaption>
+        <figcaption>Một câu nhờ, sáu hội thoại chờ — trợ lý đọc và tóm tắt hộ.</figcaption>
       </figure>
     </div>
     <div id="p2" role="tabpanel">
-      <figure class="shot">
+      <figure class="shot rv" style="--rd:.15s">
         <video controls preload="none" playsinline poster="assets/poster-clone.jpg">
           <source src="assets/demo-clone.mp4?v=2" type="video/mp4">
           <track kind="captions" src="assets/demo-clone.vtt?v=2" srclang="vi" label="Tiếng Việt" default>
         </video>
-        <figcaption>Bài 2: học khuôn trang mẫu, nội dung của bạn.</figcaption>
+        <figcaption>Dựng trang theo khuôn mẫu — nội dung của bạn.</figcaption>
       </figure>
     </div>
     <div id="p3" role="tabpanel">
-      <figure class="shot">
-        <img src="assets/portal.png" alt="Cổng học Trợ lý AI: danh sách bài học và công thức nhanh, toàn tiếng Việt" width="788" height="818" loading="lazy">
-        <figcaption>Cổng học sau phỏng vấn.</figcaption>
+      <figure class="shot rv" style="--rd:.15s">
+        <img src="assets/portal.png" alt="Portal Trợ lý AI: danh sách công cụ và công thức nhanh, toàn tiếng Việt" width="788" height="818" loading="lazy">
+        <figcaption>Portal sau phỏng vấn — mỗi công cụ có hướng dẫn từng bước.</figcaption>
       </figure>
     </div>
+   </div>
   </section>
 
 
   <!-- for companies -->
   <section class="section ctyband" id="cho-cty">
    <div class="container">
-    <div class="headblock">
+    <div class="headblock rv">
+      <p class="eyebrow">Cho công ty</p>
       <h2>Trợ lý cho cả đội — kiểm soát một màn hình</h2>
       <p class="lead">Đội 20 người ≈ thêm hai nhân sự. Một quy trình chuẩn.</p>
     </div>
-    <div class="switcher-tabs switcher-tabs--center" role="tablist" aria-label="Xem từ góc nào">
+    <div class="switcher-tabs switcher-tabs--center rv" role="tablist" aria-label="Xem từ góc nào" style="--rd:.08s">
       <button type="button" class="switcher-tab" role="tab" aria-selected="true" data-panel="cty1">Màn hình quản lý</button>
       <button type="button" class="switcher-tab" role="tab" aria-selected="false" data-panel="cty2">Máy của nhân viên</button>
       <button type="button" class="switcher-tab" role="tab" aria-selected="false" data-panel="cty3">Gói quy trình công ty</button>
@@ -217,7 +255,7 @@
       <button type="button" class="switcher-tab" role="tab" aria-selected="false" data-panel="cty5">Người nghỉ việc</button>
     </div>
     <div id="cty1" role="tabpanel">
-      <div class="story__frame">
+      <div class="story__frame rv" style="--rd:.15s">
         <div class="story__chrome"><span>màn hình quản lý — công ty An Pha</span><i class="w-min"></i><i class="w-max"></i><i class="w-close"></i></div>
         <div class="fleet">
           <div class="fleet__stats">
@@ -239,7 +277,7 @@
       </div>
     </div>
     <div id="cty2" role="tabpanel">
-      <div class="story__frame">
+      <div class="story__frame rv" style="--rd:.05s">
         <div class="story__chrome"><span>máy của Ngọc — marketing</span><i class="w-min"></i><i class="w-max"></i><i class="w-close"></i></div>
         <div class="emp">
           <p class="emp__hi">Chào Ngọc — sáng nay trợ lý đã làm:</p>
@@ -257,7 +295,7 @@
       </div>
     </div>
     <div id="cty3" role="tabpanel">
-      <div class="story__frame">
+      <div class="story__frame rv" style="--rd:.05s">
         <div class="story__chrome"><span>gói quy trình — phòng marketing</span><i class="w-min"></i><i class="w-max"></i><i class="w-close"></i></div>
         <div class="pack">
           <div class="pack__card">
@@ -280,7 +318,7 @@
       </div>
     </div>
     <div id="cty4" role="tabpanel">
-      <div class="story__frame">
+      <div class="story__frame rv" style="--rd:.05s">
         <div class="story__chrome"><span>máy của Trâm — ngày đầu đi làm</span><i class="w-min"></i><i class="w-max"></i><i class="w-close"></i></div>
         <div class="emp">
           <p class="emp__hi">Chào Trâm! Công ty đã cài sẵn cho bạn:</p>
@@ -299,7 +337,7 @@
       </div>
     </div>
     <div id="cty5" role="tabpanel">
-      <div class="story__frame">
+      <div class="story__frame rv" style="--rd:.05s">
         <div class="story__chrome"><span>màn hình quản lý — Tuấn nghỉ việc</span><i class="w-min"></i><i class="w-max"></i><i class="w-close"></i></div>
         <div class="fleet">
           <ul class="fleet__rows">
@@ -319,28 +357,28 @@
       </div>
     </div>
     <dl class="plugs">
-      <div class="plug">
+      <div class="plug rv" style="--rd:0.05s">
         <dt><svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="11" cy="9" r="4"/><path d="M4 22c0-4 3-7 7-7s7 3 7 7"/><path d="M20 8v6M23 11h-6"/></svg>Mỗi người thêm một tay phụ</dt>
         <dd>Việc lặp lại của từng nhân viên tự chạy trên máy họ — người chỉ duyệt kết quả. Đội 20 người như có thêm 20 tay phụ</dd>
       </div>
-      <div class="plug">
+      <div class="plug rv" style="--rd:0.13s">
         <dt><svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M14 3l10 5.5v11L14 25 4 19.5v-11z"/><path d="M14 3v11M4 8.5l10 5.5 10-5.5"/></svg>Trăm người — một quy trình</dt>
         <dd>Cách làm chuẩn của công ty gói sẵn, cài xuống mọi máy. Không còn chuyện mỗi nhân viên làm một kiểu</dd>
       </div>
-      <div class="plug">
+      <div class="plug rv" style="--rd:0.21s">
         <dt><svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="4" width="22" height="15" rx="2"/><path d="M10 23h8"/><path d="M7 12h6M7 15h9"/></svg>Một màn hình — thấy cả đội</dt>
         <dd>Máy nào đang dùng, bản nào, có lỗi không — chỉ con số tổng quan, không đọc chat của nhân viên</dd>
       </div>
-      <div class="plug">
+      <div class="plug rv" style="--rd:0.29s">
         <dt><svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="14" cy="14" r="10"/><path d="M9.5 14.5l3 3 6-7"/></svg>Không lo AI làm bậy</dt>
         <dd>Gửi tin cho khách, đăng bài, xoá file — trợ lý luôn dừng chờ người duyệt trước</dd>
       </div>
     </dl>
-    <p class="cty-tech">Cho bạn IT: nối vào các trang đang dùng sẵn (Zalo, Outlook,
+    <p class="cty-tech rv" style="--rd:.1s">Cho bạn IT: nối vào các trang đang dùng sẵn (Zalo, Outlook,
       WordPress, Sheets), file trong folder được cấp, hệ thống nội bộ cấu hình
       một lần. Dữ liệu nằm trên máy công ty — máy tự cập nhật, lỗi thì quay về
       bản cũ.</p>
-    <div class="cty-contact">
+    <div class="cty-contact rv" style="--rd:.15s">
       <p class="lead">Muốn triển khai cho đội của bạn? Để lại thông tin — mình
         liên hệ lại trong vài ngày làm việc.</p>
       <form class="cty-form" action="https://formsubmit.co/phantronghieu1@gmail.com" method="POST">
@@ -357,10 +395,12 @@
   </section>
 
   <!-- faq -->
-  <section class="section container" id="hoi">
+  <section class="section sec--gray" id="hoi">
+   <div class="container">
     <div class="faq__grid">
      <div>
-      <div class="headblock">
+      <div class="headblock rv">
+        <p class="eyebrow">Hỏi đáp</p>
         <h2>Hỏi nhanh</h2>
       </div>
       <div class="faq">
@@ -389,7 +429,7 @@
       </details>
       </div>
      </div>
-     <div class="botdance" aria-hidden="true">
+     <div class="botdance rv" aria-hidden="true" style="--rd:.15s">
       <svg viewBox="0 0 140 150" width="240" height="258">
         <text class="bd-note bd-note--1" x="8" y="38" font-size="15" fill="var(--color-accent)">♪</text>
         <text class="bd-note bd-note--2" x="118" y="24" font-size="13" fill="var(--color-accent)">♫</text>
@@ -409,21 +449,47 @@
       </svg>
      </div>
     </div>
+   </div>
   </section>
 
   <!-- close -->
-  <section class="section container" id="tai">
-    <div class="close__center">
+  <section class="section close-band" id="tai">
+   <div class="container">
+    <div class="close__center rv">
+      <p class="eyebrow">Bắt đầu</p>
       <h2>Tải về. Mở. Học.</h2>
-      <p class="lead">Một file. Màn chào dẫn từng bước.</p>
+      <p class="lead">Windows: giải nén zip → start.bat. macOS: một file. Màn chào dẫn từng bước.</p>
       <div class="close__actions">
         <a class="btn btn--primary" href="https://github.com/hieuspaceos/ai-assistant/releases/latest">Tải về (macOS + Windows)</a>
         <a class="btn btn--secondary" href="https://github.com/hieuspaceos/ai-assistant/blob/main/SETUP.md">Hướng dẫn cài đặt</a>
       </div>
+      <p class="hero__note">Windows: giải nén zip → start.bat — màn hình xanh thì <b>More info → Run anyway</b>. macOS: <b>chuột phải → Open</b>.</p>
     </div>
+   </div>
   </section>
 
 </main>
+
+<!-- cursor bot: a little assistant that chases the mouse around the page -->
+<div class="cursorbot" aria-hidden="true">
+  <svg viewBox="0 0 140 150">
+    <text class="bd-note bd-note--1" x="8" y="38" font-size="15" fill="var(--color-accent)">♪</text>
+    <text class="bd-note bd-note--2" x="118" y="24" font-size="13" fill="var(--color-accent)">♫</text>
+    <g class="botdance__all">
+      <line x1="70" y1="10" x2="70" y2="26" stroke="var(--color-accent)" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="70" cy="8" r="5" fill="var(--color-accent)"/>
+      <rect x="40" y="26" width="60" height="46" rx="16" fill="var(--color-accent)"/>
+      <circle cx="58" cy="46" r="5" fill="var(--color-accent-ink)"/>
+      <circle cx="82" cy="46" r="5" fill="var(--color-accent-ink)"/>
+      <path d="M58 58q12 7 24 0" stroke="var(--color-accent-ink)" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+      <g class="bd-arm bd-arm--l"><path d="M40 80 L16 64" stroke="var(--color-accent)" stroke-width="7" stroke-linecap="round"/></g>
+      <g class="bd-arm bd-arm--r"><path d="M100 80 L124 64" stroke="var(--color-accent)" stroke-width="7" stroke-linecap="round"/></g>
+      <rect x="46" y="78" width="48" height="42" rx="12" fill="var(--color-accent)"/>
+      <g class="bd-leg bd-leg--l"><rect x="50" y="124" width="14" height="18" rx="6" fill="var(--color-accent-2)"/></g>
+      <g class="bd-leg bd-leg--r"><rect x="76" y="124" width="14" height="18" rx="6" fill="var(--color-accent-2)"/></g>
+    </g>
+  </svg>
+</div>
 
 <footer class="colophon container">
   <p>Một dự án của <a href="https://github.com/hieuspaceos">hieuspaceos</a></p>
@@ -457,6 +523,62 @@ if ('IntersectionObserver' in window) {
   new IntersectionObserver((es, o) => es.forEach(e => {
     if (e.isIntersecting) { mw.classList.add('revealed'); o.disconnect(); }
   }), { threshold: 0.3 }).observe(mw);
+}
+// reveal-on-scroll: every .rv inks in once it nears the viewport
+const rvs = document.querySelectorAll('.rv');
+if ('IntersectionObserver' in window) {
+  const io = new IntersectionObserver((es, o) => es.forEach(e => {
+    if (e.isIntersecting) { e.target.classList.add('is-in'); o.unobserve(e.target); }
+  }), { threshold: 0.15, rootMargin: '0px 0px -8% 0px' });
+  rvs.forEach(el => io.observe(el));
+} else { rvs.forEach(el => el.classList.add('is-in')); }
+// sticky island nav: transparent at the top, materialises once the hero scrolls past
+const mhead = document.querySelector('.masthead');
+const heroSec = document.getElementById('noi-vao');
+if (mhead && heroSec) {
+  const onScroll = () => mhead.classList.toggle('is-stuck', heroSec.getBoundingClientRect().bottom < 110);
+  addEventListener('scroll', onScroll, { passive: true });
+  onScroll();
+}
+// the living island: cycles the assistant's states on the map + nav chip
+const pills = [...document.querySelectorAll('[data-mode]')].filter(p => p.querySelector('.islpill__txt'));
+if (pills.length && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  const states = [
+    { m: 'idle',  t: 'đang rảnh',      tm: 'Trợ lý · đang rảnh' },
+    { m: 'work',  t: 'đang đọc Zalo…', tm: 'đang đọc Zalo…' },
+    { m: 'await', t: 'xin phép?',      tm: 'cập nhật Sheet — xin phép?' },
+    { m: 'done',  t: 'đã xong',        tm: 'đã xong — sheet đã cập nhật' }];
+  let i = 0;
+  setInterval(() => {
+    i = (i + 1) % states.length;
+    pills.forEach(pill => {
+      const txt = pill.querySelector('.islpill__txt');
+      const act = pill.querySelector('.islpill__act');
+      txt.classList.add('is-swap');
+      setTimeout(() => {
+        pill.dataset.mode = states[i].m;
+        txt.textContent = pill.classList.contains('islpill') ? states[i].tm : states[i].t;
+        if (act) act.hidden = states[i].m !== 'await';
+        txt.classList.remove('is-swap');
+      }, 160);
+    });
+  }, 2600);
+}
+// cursor bot: trails the mouse with lag, leans into its direction
+const cbot = document.querySelector('.cursorbot');
+if (cbot && matchMedia('(pointer:fine)').matches && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  let tx = innerWidth / 2, ty = innerHeight * 0.4, x = tx, y = ty, on = false;
+  addEventListener('pointermove', e => {
+    tx = e.clientX; ty = e.clientY;
+    if (!on) { on = true; x = tx; y = ty; cbot.classList.add('is-on'); }
+  });
+  (function tick() {
+    const dx = tx - x, dy = ty - y;
+    x += dx * 0.08; y += dy * 0.08;
+    const tilt = Math.max(-16, Math.min(16, dx * 0.09));
+    cbot.style.transform = `translate(${x}px,${y}px) translate(-50%,-145%) rotate(${tilt}deg)`;
+    requestAnimationFrame(tick);
+  })();
 }
 </script>
 
